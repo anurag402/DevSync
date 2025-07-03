@@ -51,7 +51,7 @@ io.on('connection', socket => {
     socket.join(socket.roomId);
 
     socket.on('project-message', async data => {
-        const { message, sender } = data;
+        const { message, sender, fileContents } = data;
         console.log("MESSAGE IS:", message);
 
         const aiIsPresentInMessage = message.includes('@ai');
@@ -61,42 +61,37 @@ io.on('connection', socket => {
             message,
             sender,
         });
+
         socket.broadcast.to(socket.roomId).emit('project-message', savedMessage);
 
-        if (aiIsPresentInMessage) {
+        if (!aiIsPresentInMessage) return;
+
+        try {
+            const prompt = message.replace('@ai', '').trim();
+            const fullPrompt = fileContents
+                ? `The following file contents are relevant:\n\n${fileContents}\n\nUser question: ${prompt}`
+                : prompt;
+            const result = await generateResult(fullPrompt);
             try {
-                const prompt = message.replace('@ai', '');
-                const result = await generateResult(prompt);
-                console.log("AI response ", result)
-                try {
-                    const parsed = JSON.parse(result);
-                    console.log("Valid JSON:", parsed);
-                } catch (e) {
-                    console.error("Invalid JSON:", e.message);
-                    console.log("Raw message:", message);
-                }
-                // io.to(socket.roomId).emit('project-message', {
-                //     message: result,
-                //     sender: {
-                //         _id: 'ai',
-                //         email: 'AI',
-                //     },
-                // });
-                const aiMessage = await Message.create({
-                    projectId: socket.project._id,
-                    message: result,
-                    sender: {
-                        _id: AI_ID,
-                        email: 'AI',
-                    },
-                });
-                io.to(socket.roomId).emit('project-message', aiMessage.toObject());
-            } catch (err) {
-                console.error('AI response error:', err);
+                const parsed = JSON.parse(result);
+                console.log("Valid JSON:", parsed);
+            } catch (e) {
+                console.error("Invalid JSON:", e.message);
+                console.log("Raw message:", result);
             }
+            const aiMessage = await Message.create({
+                projectId: socket.project._id,
+                message: result,
+                sender: {
+                    _id: AI_ID,
+                    email: 'AI',
+                },
+            });
+            io.to(socket.roomId).emit('project-message', aiMessage.toObject());
+        } catch (err) {
+            console.error('AI response error:', err);
         }
     });
-
     socket.on('disconnect', () => {
         console.log('user disconnected');
         socket.leave(socket.roomId);

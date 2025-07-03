@@ -7,20 +7,6 @@ import MDEditor from "@uiw/react-md-editor";
 import hljs from 'highlight.js';
 
 
-function SyntaxHighlightedCode(props) {
-    const ref = useRef(null)
-
-    React.useEffect(() => {
-        if (ref.current && props.className?.includes('lang-') && window.hljs) {
-            window.hljs.highlightElement(ref.current)
-            ref.current.removeAttribute('data-highlighted')
-        }
-    }, [props.className, props.children])
-
-    return <code {...props} ref={ref} />
-}
-
-
 const Project = () => {
 
     const location = useLocation()
@@ -64,12 +50,34 @@ const Project = () => {
             setSelectedUserId(new Set());
         } catch (err) {
             toast.error("Something went wrong");
-            // console.error(err);
         }
     };
 
     const send = () => {
         if (!message.trim()) return;
+
+        const aiFileQueryMatch = message.match(/^@ai about (.+?): (.+)$/);
+        if (aiFileQueryMatch) {
+            const fileName = aiFileQueryMatch[1].trim();
+            const userQuery = aiFileQueryMatch[2].trim();
+            const fileContents = fileTree[fileName]?.file?.contents;
+            // console.log(fileContents);
+            if (!fileContents) {
+                alert("Could not find the selected file.");
+                return;
+            }
+            const newMessage = {
+                message,
+                sender: user,
+                timestamp: new Date().toISOString(),
+                fileContents
+            };
+            sendMessage("project-message", newMessage);
+            setMessages((prev) => [...prev, newMessage]);
+            setMessage("");
+            setShouldScroll(true);
+            return;
+        }
 
         const newMessage = {
             message,
@@ -84,15 +92,11 @@ const Project = () => {
     };
 
 
-
-
     function WriteAiMessage(message) {
         let messageObject;
-        console.log("writing, ", message)
         try {
             messageObject = JSON.parse(message);
         } catch (e) {
-            console.log(e);
             return <p className="text-red-600">Invalid AI message format</p>
         }
 
@@ -117,7 +121,7 @@ const Project = () => {
                 projectId: project._id,
                 fileTree: newFiles,
             });
-            console.log("AI files auto-saved to backend.");
+            // console.log("AI files auto-saved to backend.");
         } catch (err) {
             console.error("Failed to auto-save AI files:", err);
         }
@@ -204,6 +208,48 @@ const Project = () => {
         }
     };
 
+    const formatTimestamp = (timestamp) => {
+        const date = new Date(timestamp);
+        const now = new Date();
+
+        const isToday = date.toDateString() === now.toDateString();
+
+        const yesterday = new Date();
+        yesterday.setDate(now.getDate() - 1);
+        const isYesterday = date.toDateString() === yesterday.toDateString();
+
+        const timeStr = date.toLocaleTimeString('en-GB', {
+            hour: '2-digit',
+            minute: '2-digit',
+            hour12: true
+        });
+
+        if (isToday) {
+            return `Today at ${timeStr}`;
+        } else if (isYesterday) {
+            return `Yesterday at ${timeStr}`;
+        } else {
+            const dateStr = date.toLocaleDateString('en-GB', {
+                day: '2-digit',
+                month: 'short',
+                year: 'numeric',
+            });
+            return `${dateStr} at ${timeStr}`;
+        }
+    };
+
+    const downloadFile = (filename, content) => {
+        const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        a.click();
+
+        URL.revokeObjectURL(url);
+    };
+
 
     return (
         <main className='h-screen w-screen flex bg-gradient-to-br from-indigo-50 via-white to-indigo-100'>
@@ -229,13 +275,7 @@ const Project = () => {
                         {messages.map((msg, index) => {
                             const isAi = msg.sender.email === 'AI';
                             const isSelf = msg.sender._id === user._id.toString();
-                            const timestamp = new Date(msg.timestamp).toLocaleString('en-GB', {
-                                day: '2-digit',
-                                month: '2-digit',
-                                year: 'numeric',
-                                hour: '2-digit',
-                                minute: '2-digit',
-                            });
+                            const timestamp = formatTimestamp(msg?.timestamp);
                             return (
                                 <div
                                     key={msg._id || index}
@@ -312,7 +352,7 @@ const Project = () => {
                 </div>
             </section>
 
-            <section className="right flex-grow h-full flex">
+            <section className="right flex-grow h-full flex shadow-md border-r border-gray-200">
                 <div
                     className={`explorer h-full transition-all flex flex-col ${isExplorerCollapsed ? 'w-16' : 'max-w-64 min-w-52 w-64'
                         } bg-white border-r border-gray-200 shadow-sm overflow-scroll scrollbar-hide`}
@@ -338,36 +378,56 @@ const Project = () => {
                 </div>
 
 
-                <div className="code-editor flex flex-col flex-grow h-full">
-                    <div className={`top flex w-full bg-indigo-100 border-b border-indigo-200 ${currentFile && 'p-2'}`}>
-                        <div className="files flex gap-4">
+                <div className="code-editor flex flex-col w-full h-full">
+                    <div className={`top flex w-full bg-indigo-100 border-r shadow-md border-gray-200 ${currentFile && 'p-2'}`}>
+                        <div className="files flex justify-between items-center w-full px-2 gap-2">
                             {currentFile && (
                                 <>
-                                    <button
-                                        className="open-file cursor-pointer p-2 px-4 bg-indigo-200 text-indigo-800 font-medium border-r border-indigo-300"
-                                    >
-                                        {currentFile}
-                                    </button>
-                                    <button
-                                        className='p-2 px-4 bg-indigo-200 text-indigo-800 font-medium border-r border-indigo-300'
-                                        onClick={() =>
-                                            saveFileTree(currentFile, fileTree[currentFile]?.file.contents)
-                                        }
-                                    >
-                                        Save
-                                    </button>
+                                    <div className="flex items-center">
+                                        <span className="rounded-md px-2 p-2 text-ellipsis overflow-hidden bg-indigo-200 text-indigo-800 font-medium border border-indigo-300">
+                                            {currentFile}
+                                        </span>
+                                    </div>
+
+                                    <div className="flex gap-2">
+                                        <button
+                                            className="rounded-md px-2 p-2 bg-indigo-200 text-indigo-800 font-medium border hover:bg-indigo-300 border-indigo-300"
+                                            onClick={() =>
+                                                saveFileTree(currentFile, fileTree[currentFile]?.file.contents)
+                                            }
+                                        >
+                                            Save
+                                        </button>
+                                        <button
+                                            className="rounded-md px-2 p-2 bg-indigo-200 text-indigo-800 font-medium border hover:bg-indigo-300 border-indigo-300"
+                                            onClick={() => {
+                                                const fileContent = fileTree[currentFile]?.file?.contents || '';
+                                                downloadFile(currentFile, fileContent);
+                                            }}
+                                        >
+                                            Download
+                                        </button>
+                                        <button
+                                            onClick={() => {
+                                                setMessage(`@ai about ${currentFile}: `);
+                                            }}
+                                            className="px-2 p-2 bg-indigo-600 text-white rounded-md shadow font-medium border hover:bg-indigo-700"
+                                        >
+                                            Ask AI
+                                        </button>
+                                    </div>
                                 </>
                             )}
                         </div>
                     </div>
 
 
-                    <div className="bottom flex-grow overflow-auto bg-white">
+                    <div className="bottom flex-grow overflow-auto bg-white scrollbar-hide">
                         {fileTree[currentFile] && (
-                            <div className="code-editor-area h-full overflow-auto flex-grow p-4">
-                                <pre className="hljs h-full">
+                            <div className="code-editor-area h-full overflow-auto flex-grow p-4 scrollbar-hide">
+                                <pre className="hljs h-full overflow-auto scrollbar-hide">
                                     <code
-                                        className="hljs h-full outline-none"
+                                        className="hljs h-full outline-none overflow-auto scrollbar-hide"
                                         contentEditable
                                         suppressContentEditableWarning
                                         onBlur={(e) => {
