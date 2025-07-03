@@ -2,6 +2,7 @@ import React, { useState, useContext } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { UserContext } from '../context/user.context'
 import axios from '../config/axios'
+import toast from 'react-hot-toast'
 
 const Register = () => {
 
@@ -22,8 +23,9 @@ const Register = () => {
             localStorage.setItem('user', JSON.stringify(res.data.user));
             setUser(res.data.user);
             navigate('/home');
-        } catch (err) {
-            console.error(err.response?.data || "Registration error");
+        } 
+        catch (err) {
+            toast.error(err.response?.data?.errors || "Something went wrong");
         }
     };
 
@@ -58,6 +60,7 @@ const Register = () => {
                             onChange={(e) => setPassword(e.target.value)}
                             className="w-full px-4 py-3 rounded-lg bg-gray-100 text-gray-800 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-indigo-400"
                             required
+                            minLength={6}
                         />
                     </div>
 

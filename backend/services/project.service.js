@@ -1,5 +1,6 @@
 import projectModel from '../models/project.model.js';
 import mongoose from 'mongoose';
+import messageModel from '../models/message.model.js';
 
 export const createProject = async ({
     name, userId
@@ -110,29 +111,33 @@ export const getProjectById = async ({ projectId }) => {
         _id: projectId
     }).populate('users')
 
-    return project;
+    const messages = await messageModel.find({ projectId }).sort({ timestamp: 1 });
+    return {project, messages};
 }
 
 export const updateFileTree = async ({ projectId, fileTree }) => {
     if (!projectId) {
-        throw new Error("projectId is required")
+        throw new Error("projectId is required");
     }
 
     if (!mongoose.Types.ObjectId.isValid(projectId)) {
-        throw new Error("Invalid projectId")
+        throw new Error("Invalid projectId");
     }
 
     if (!fileTree) {
-        throw new Error("fileTree is required")
+        throw new Error("fileTree is required");
     }
 
-    const project = await projectModel.findOneAndUpdate({
-        _id: projectId
-    }, {
-        fileTree
-    }, {
-        new: true
-    })
+    const project = await projectModel.findById(projectId);
+    if (!project) {
+        throw new Error("Project not found");
+    }
 
+    project.fileTree = {
+        ...project.fileTree,
+        ...fileTree,
+    };
+
+    await project.save();
     return project;
-}
+};

@@ -5,56 +5,48 @@ import redisClient from '../services/redis.service.js';
 
 
 export const createUserController = async (req, res) => {
-
     const errors = validationResult(req);
-
     if (!errors.isEmpty()) {
-        return res.status(400).json({ errors: errors.array() });
+        return res.status(401).json({ errors: "Invalid request" });
     }
     try {
         const user = await userService.createUser(req.body);
-
         const token = await user.generateJWT();
-
-        delete user._doc.password;
-
-        res.status(201).json({ user, token });
-    } catch (error) {
-        res.status(400).send(error.message);
+        const sanitizedUser = { ...user._doc };
+        delete sanitizedUser.password;
+        res.status(201).json({ user: sanitizedUser, token });
+    } 
+    catch (error) {
+        if (error.message === 'User already exists') {
+            return res.status(401).json({ errors: 'User with this email already exists' });
+        }
+        res.status(500).json({ errors: error.message || 'Some error occured' });
     }
-}
+};
+
 
 export const loginController = async (req, res) => {
     const errors = validationResult(req);
-
     if (!errors.isEmpty()) {
-        return res.status(400).json({ errors: errors.array() });
+        return res.status(401).json({ errors: "Invalid request" });
     }
 
     try {
-
         const { email, password } = req.body;
-
         const user = await userModel.findOne({ email }).select('+password');
-
         if (!user) {
             return res.status(401).json({
                 errors: 'Invalid credentials'
             })
         }
-
         const isMatch = await user.isValidPassword(password);
-
         if (!isMatch) {
             return res.status(401).json({
                 errors: 'Invalid credentials'
             })
         }
-
         const token = await user.generateJWT();
-
         delete user._doc.password;
-
         res.status(200).json({ user, token });
 
 

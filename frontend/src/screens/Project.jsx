@@ -5,7 +5,6 @@ import axios from '../config/axios'
 import { initializeSocket, receiveMessage, sendMessage } from '../config/socket'
 import MDEditor from "@uiw/react-md-editor";
 import hljs from 'highlight.js';
-import { getWebContainer } from '../config/webcontainer'
 
 
 function SyntaxHighlightedCode(props) {
@@ -14,8 +13,6 @@ function SyntaxHighlightedCode(props) {
     React.useEffect(() => {
         if (ref.current && props.className?.includes('lang-') && window.hljs) {
             window.hljs.highlightElement(ref.current)
-
-            // hljs won't reprocess the element unless this attribute is removed
             ref.current.removeAttribute('data-highlighted')
         }
     }, [props.className, props.children])
@@ -30,23 +27,19 @@ const Project = () => {
     const navigate = useNavigate();
     const [isSidePanelOpen, setIsSidePanelOpen] = useState(false)
     const [isModalOpen, setIsModalOpen] = useState(false)
-    const [selectedUserId, setSelectedUserId] = useState(new Set()) // Initialized as Set
+    const [selectedUserId, setSelectedUserId] = useState(new Set())
     const [project, setProject] = useState(location.state.project)
+    const [shouldScroll, setShouldScroll] = useState(false);
+    // console.log("Project: ", project);
     const [message, setMessage] = useState('')
     const { user } = useContext(UserContext)
     const messageBox = React.createRef()
-
     const [users, setUsers] = useState([])
-    const [messages, setMessages] = useState([]) // New state variable for messages
+    const [messages, setMessages] = useState([])
     const [fileTree, setFileTree] = useState({})
-
     const [currentFile, setCurrentFile] = useState(null)
-    const [openFiles, setOpenFiles] = useState([])
+    const [isExplorerCollapsed, setIsExplorerCollapsed] = useState(false);
 
-    const [webContainer, setWebContainer] = useState(null)
-    const [iframeUrl, setIframeUrl] = useState(null)
-
-    const [runProcess, setRunProcess] = useState(null)
 
     const handleUserClick = (id) => {
         setSelectedUserId((prevSelectedUserId) => {
@@ -68,28 +61,39 @@ const Project = () => {
             });
             console.log(res.data);
             setIsModalOpen(false);
+            setSelectedUserId(new Set());
         } catch (err) {
-            console.error(err);
+            toast.error("Something went wrong");
+            // console.error(err);
         }
     };
 
     const send = () => {
-        sendMessage("project-message", {
+        if (!message.trim()) return;
+
+        const newMessage = {
             message,
             sender: user,
-        });
+            timestamp: new Date().toISOString(),
+        };
 
-        setMessages((prevMessages) => [...prevMessages, { sender: user, message }]);
+        sendMessage("project-message", newMessage);
+        setMessages((prev) => [...prev, newMessage]);
         setMessage("");
+        setShouldScroll(true);
     };
+
+
 
 
     function WriteAiMessage(message) {
         let messageObject;
+        console.log("writing, ", message)
         try {
             messageObject = JSON.parse(message);
         } catch (e) {
-            return <p className="text-red-600">Invalid AI message format</p>;
+            console.log(e);
+            return <p className="text-red-600">Invalid AI message format</p>
         }
 
         return (
@@ -107,6 +111,26 @@ const Project = () => {
         );
     }
 
+    const autoSaveFilesToBackend = async (newFiles) => {
+        try {
+            await axios.put("/projects/update-file-tree", {
+                projectId: project._id,
+                fileTree: newFiles,
+            });
+            console.log("AI files auto-saved to backend.");
+        } catch (err) {
+            console.error("Failed to auto-save AI files:", err);
+        }
+    };
+
+
+    useEffect(() => {
+        if (shouldScroll && messageBox.current) {
+            messageBox.current.scrollTop = messageBox.current.scrollHeight;
+            setShouldScroll(false);
+        }
+    }, [messages, shouldScroll]);
+
 
     useEffect(() => {
         if (!location.state?.project?._id) return;
@@ -115,45 +139,42 @@ const Project = () => {
 
         initializeSocket(projectId);
 
-        if (!webContainer) {
-            getWebContainer().then((container) => {
-                if (active) {
-                    setWebContainer(container);
-                    console.log("container started");
-                }
-            });
-        }
-
         receiveMessage("project-message", (data) => {
             if (!active) return;
             console.log(data);
 
-            if (data.sender._id === "ai") {
+            if (data.sender.email === "AI") {
                 try {
-                    const message = JSON.parse(data.message);
+                    const message = JSON.parse(data?.message);
                     console.log(message);
-
                     if (message.fileTree) {
-                        setFileTree(message.fileTree);
-                        webContainer?.mount(message.fileTree);
+                        setFileTree((prev) => {
+                            const merged = {
+                                ...prev,
+                                ...message.fileTree,
+                            };
+                            autoSaveFilesToBackend(message.fileTree);
+                            return merged;
+                        });
                     }
+
                 } catch (e) {
                     console.error("Invalid AI message", e);
                 }
             }
-
             setMessages((prevMessages) => [...prevMessages, data]);
         });
 
         const fetchProjectAndUsers = async () => {
             try {
                 const projectRes = await axios.get(`/projects/get-project/${projectId}`);
-                console.log(projectRes.data.project);
-                setProject(projectRes.data.project);
-                setFileTree(projectRes.data.project.fileTree || {});
-
+                console.log("project data", projectRes.data);
+                setProject(projectRes.data?.project);
+                setMessages(projectRes.data?.messages);
+                setFileTree(projectRes.data?.project.fileTree || {});
                 const usersRes = await axios.get("/users/all");
                 setUsers(usersRes.data.users);
+                setShouldScroll(true);
             } catch (err) {
                 console.error("Error fetching data", err);
             }
@@ -166,28 +187,30 @@ const Project = () => {
         };
     }, []);
 
-    const saveFileTree = async (ft) => {
+    const saveFileTree = async (fileName, contents) => {
         try {
-            const res = await axios.put("/projects/update-file-tree", {
+            await axios.put("/projects/update-file-tree", {
                 projectId: project._id,
-                fileTree: ft,
+                fileTree: {
+                    [fileName]: {
+                        file: {
+                            contents,
+                        },
+                    },
+                },
             });
-            console.log(res.data);
         } catch (err) {
-            console.error(err);
+            console.error("Failed to save file:", err);
         }
     };
 
 
-    function scrollToBottom() {
-        messageBox.current.scrollTop = messageBox.current.scrollHeight
-    }
-
     return (
         <main className='h-screen w-screen flex bg-gradient-to-br from-indigo-50 via-white to-indigo-100'>
-            <section className="left relative flex flex-col h-screen min-w-96 bg-white border-r border-gray-200 shadow-md">
+            <section className="left relative flex flex-col h-screen flex-shrink-0 w-[35vw] bg-white border-r border-gray-200 shadow-md">
                 <header className='flex justify-between items-center p-2 px-4 w-full bg-indigo-100 absolute z-10 top-0 border-b border-indigo-200'>
                     <i class="p-2 font-medium ri-arrow-left-line text-indigo-700 scale-110 hover:scale-[125%] transition" onClick={() => navigate("/home")}></i>
+                    <div className='p-2 font-medium text-indigo-700'>{project.name}</div>
                     <div className='flex flex-row gap-6'>
                         <button className='text-indigo-700 scale-110 hover:scale-[125%] transition' onClick={() => setIsModalOpen(true)}>
                             <i className="ri-add-fill"></i>
@@ -198,22 +221,56 @@ const Project = () => {
                     </div>
                 </header>
 
-                <div className="conversation-area pt-14 pb-10 flex-grow flex flex-col h-full relative">
-                    <div ref={messageBox} className="message-box p-3 flex-grow flex flex-col gap-2 overflow-auto max-h-full">
-                        {messages.map((msg, index) => (
-                            <div
-                                key={index}
-                                className={`${msg.sender._id === 'ai' ? 'max-w-80 bg-black' : 'max-w-52 bg-indigo-50'} ${msg.sender._id === user._id.toString() ? 'ml-auto' : ''} message flex flex-col p-3 rounded-xl shadow-sm`}
-                            >
-                                <small className={`${msg.sender._id === 'ai' ? 'text-white' : 'text-gray-600 opacity-65'} text-xs overflow-hidden text-ellipsis`}>
-                                    {msg.sender.email}
-                                </small>
-                                <div className='text-sm text-gray-800'>
-                                    {msg.sender._id === 'ai' ? WriteAiMessage(msg.message) : <p>{msg.message}</p>}
+                <div className="conversation-area pt-14 w-full pb-10 flex-grow flex flex-col h-full relative">
+                    <div
+                        ref={messageBox}
+                        className="message-box p-3 w-full flex-grow flex flex-col overflow-auto max-h-full"
+                    >
+                        {messages.map((msg, index) => {
+                            const isAi = msg.sender.email === 'AI';
+                            const isSelf = msg.sender._id === user._id.toString();
+                            const timestamp = new Date(msg.timestamp).toLocaleString('en-GB', {
+                                day: '2-digit',
+                                month: '2-digit',
+                                year: 'numeric',
+                                hour: '2-digit',
+                                minute: '2-digit',
+                            });
+                            return (
+                                <div
+                                    key={msg._id || index}
+                                    className={`message flex flex-col w-fit max-w-[75%] px-4 py-2 rounded-xl shadow-sm my-1 ${isAi
+                                        ? 'bg-black text-white'
+                                        : isSelf
+                                            ? 'ml-auto bg-indigo-200 text-gray-900'
+                                            : 'bg-white text-gray-800 border border-gray-200'
+                                        }`}
+                                >
+                                    {!isSelf && !isAi && (
+                                        <span className="text-xs font-semibold text-indigo-600 mb-1">
+                                            {msg.sender.email}
+                                        </span>
+                                    )}
+
+                                    {isAi && (
+                                        <span className="text-xs font-semibold text-green-400 mb-1">
+                                            AI
+                                        </span>
+                                    )}
+
+                                    <div className="text-left text-sm whitespace-pre-wrap break-words">
+                                        {isAi ? WriteAiMessage(msg.message) : msg.message}
+                                    </div>
+                                    <span
+                                        className={`text-[10px] self-end opacity-60 ${isAi ? 'text-gray-300' : 'text-gray-600'}`}
+                                    >
+                                        {timestamp}
+                                    </span>
                                 </div>
-                            </div>
-                        ))}
+                            );
+                        })}
                     </div>
+
 
                     <div className="inputField w-full flex absolute bottom-0 border-t border-indigo-200 bg-white">
                         <input
@@ -256,16 +313,23 @@ const Project = () => {
             </section>
 
             <section className="right flex-grow h-full flex">
-                <div className="explorer h-full max-w-64 min-w-52 bg-white border-r border-gray-200 shadow-sm">
-                    <div className="file-tree w-full">
+                <div
+                    className={`explorer h-full transition-all flex flex-col ${isExplorerCollapsed ? 'w-16' : 'max-w-64 min-w-52 w-64'
+                        } bg-white border-r border-gray-200 shadow-sm overflow-scroll scrollbar-hide`}
+                >
+                    <header
+                        onClick={() => setIsExplorerCollapsed(prev => !prev)}
+                        className="cursor-pointer flex-shrink-0 flex items-center justify-center p-2 px-4 bg-indigo-100 border-b border-indigo-200"
+                    >
+                        <div className="font-medium text-indigo-700 p-2">{isExplorerCollapsed ? '>' : '<'}</div>
+                    </header>
+
+                    <div className="file-tree flex-grow overflow-y-auto scrollbar-hide w-full">
                         {Object.keys(fileTree).map((file, index) => (
                             <button
                                 key={index}
-                                onClick={() => {
-                                    setCurrentFile(file)
-                                    setOpenFiles([...new Set([...openFiles, file])])
-                                }}
-                                className="tree-element cursor-pointer p-3 px-4 flex items-center gap-2 hover:bg-indigo-100 w-full text-indigo-800 font-medium"
+                                onClick={() => setCurrentFile(file)}
+                                className={`overflow-scroll scrollbar-hide tree-element cursor-pointer p-3 px-4 flex items-center gap-2 hover:bg-indigo-100 w-full text-indigo-800 font-medium ${currentFile === file ? 'bg-indigo-100' : ''}`}
                             >
                                 {file}
                             </button>
@@ -273,48 +337,30 @@ const Project = () => {
                     </div>
                 </div>
 
+
                 <div className="code-editor flex flex-col flex-grow h-full">
-                    <div className="top flex justify-between w-full bg-indigo-100 p-2 border-b border-indigo-200">
-                        <div className="files flex">
-                            {openFiles.map((file, index) => (
-                                <button
-                                    key={index}
-                                    onClick={() => setCurrentFile(file)}
-                                    className={`open-file cursor-pointer p-2 px-4 ${currentFile === file ? 'bg-indigo-200' : 'bg-white'} text-indigo-800 font-medium border-r border-indigo-300`}
-                                >
-                                    {file}
-                                </button>
-                            ))}
-                        </div>
-                        <div className="actions flex gap-2">
-                            <button
-                                onClick={async () => {
-                                    await webContainer.mount(fileTree);
-                                    const installProcess = await webContainer.spawn("npm", ["install"]);
-                                    installProcess.output.pipeTo(new WritableStream({
-                                        write(chunk) {
-                                            console.log(chunk);
+                    <div className={`top flex w-full bg-indigo-100 border-b border-indigo-200 ${currentFile && 'p-2'}`}>
+                        <div className="files flex gap-4">
+                            {currentFile && (
+                                <>
+                                    <button
+                                        className="open-file cursor-pointer p-2 px-4 bg-indigo-200 text-indigo-800 font-medium border-r border-indigo-300"
+                                    >
+                                        {currentFile}
+                                    </button>
+                                    <button
+                                        className='p-2 px-4 bg-indigo-200 text-indigo-800 font-medium border-r border-indigo-300'
+                                        onClick={() =>
+                                            saveFileTree(currentFile, fileTree[currentFile]?.file.contents)
                                         }
-                                    }));
-                                    if (runProcess) runProcess.kill();
-                                    const tempRunProcess = await webContainer.spawn("npm", ["start"]);
-                                    tempRunProcess.output.pipeTo(new WritableStream({
-                                        write(chunk) {
-                                            console.log(chunk);
-                                        }
-                                    }));
-                                    setRunProcess(tempRunProcess);
-                                    webContainer.on('server-ready', (port, url) => {
-                                        console.log(port, url);
-                                        setIframeUrl(url);
-                                    });
-                                }}
-                                className='px-4 py-2 bg-indigo-600 text-white rounded-md shadow hover:bg-indigo-700'
-                            >
-                                Run
-                            </button>
+                                    >
+                                        Save
+                                    </button>
+                                </>
+                            )}
                         </div>
                     </div>
+
 
                     <div className="bottom flex-grow overflow-auto bg-white">
                         {fileTree[currentFile] && (
@@ -335,7 +381,7 @@ const Project = () => {
                                                 },
                                             };
                                             setFileTree(ft);
-                                            saveFileTree(ft);
+                                            saveFileTree(currentFile, updatedContent);
                                         }}
                                         dangerouslySetInnerHTML={{
                                             __html: hljs.highlight('javascript', fileTree[currentFile].file.contents).value,
@@ -347,30 +393,23 @@ const Project = () => {
                         )}
                     </div>
                 </div>
-
-                {iframeUrl && webContainer && (
-                    <div className="flex min-w-96 flex-col h-full border-l border-gray-200">
-                        <div className="address-bar p-2 bg-indigo-50 border-b border-indigo-200">
-                            <input
-                                type="text"
-                                onChange={(e) => setIframeUrl(e.target.value)}
-                                value={iframeUrl}
-                                className="w-full p-2 px-4 bg-white border border-indigo-300 rounded-md text-sm"
-                            />
-                        </div>
-                        <iframe src={iframeUrl} className="w-full h-full"></iframe>
-                    </div>
-                )}
             </section>
 
             {isModalOpen && (
                 <div className="fixed inset-0 bg-black bg-opacity-40 flex items-center justify-center z-50">
-                    <div className="bg-white p-6 rounded-xl shadow-xl w-96 max-w-full relative">
+                    <div className="bg-white p-4 rounded-xl shadow-xl w-96 max-w-full relative">
                         <header className='flex justify-between items-center mb-4'>
-                            <h2 className='text-xl font-semibold text-indigo-700'>Select User</h2>
-                            <button onClick={() => setIsModalOpen(false)} className='p-2 text-indigo-700'>
+                            <h2 className='text-xl font-semibold text-indigo-700'>Select users to add them</h2>
+                            <button
+                                onClick={() => {
+                                    setIsModalOpen(false);
+                                    setSelectedUserId(new Set());
+                                }}
+                                className="p-2 text-indigo-700"
+                            >
                                 <i className="ri-close-fill"></i>
                             </button>
+
                         </header>
                         <div className="users-list flex flex-col gap-2 max-h-96 overflow-auto mb-16">
                             {users.map(user => (
