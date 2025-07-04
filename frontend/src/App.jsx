@@ -1,15 +1,24 @@
-import React from 'react'
-import AppRoutes from './routes/AppRoutes'
-import { UserProvider } from './context/user.context'
-import { Toaster } from 'react-hot-toast'
+import { useContext } from 'react';
+import { UserContext } from './context/user.context.jsx';
+import { Toaster } from 'react-hot-toast';
+import SocketProvider from './context/socket.context.jsx';
+import AppRoutes from './routes/AppRoutes';
 
 const App = () => {
+  const { user, loading } = useContext(UserContext);
+  if (loading) return null;
   return (
-    <UserProvider>
+    <>
       <Toaster toastOptions={{ duration: 3000 }} />
-      <AppRoutes />
-    </UserProvider>
-  )
-}
+      {user ? (
+        <SocketProvider user={user}>
+          <AppRoutes />
+        </SocketProvider>
+      ) : (
+        <AppRoutes />
+      )}
+    </>
+  );
+};
 
-export default App
+export default App;

@@ -2,16 +2,14 @@ import React, { useState, useEffect, useContext, useRef, useLayoutEffect } from 
 import { UserContext } from '../context/user.context'
 import { useNavigate, useLocation } from 'react-router-dom'
 import axios from '../config/axios'
-import { initializeSocket, receiveMessage, sendMessage } from '../config/socket'
 import MDEditor from "@uiw/react-md-editor";
 import hljs from 'highlight.js';
 import { useCallback } from 'react'
 import toast from 'react-hot-toast'
-
-
+import { useSocket } from '../context/socket.context'
 
 const Project = () => {
-
+    const { sendMessage, receiveMessage, joinProjectRoom, leaveProjectRoom, onlineUsers } = useSocket();
     const location = useLocation()
     const navigate = useNavigate();
     const [search, setSearch] = useState('');
@@ -33,6 +31,7 @@ const Project = () => {
     const [loadingMessages, setLoadingMessages] = useState(false);
     const [file, setFile] = useState(null);
     const [filename, setFilename] = useState('');
+    const [showScrollButton, setShowScrollButton] = useState(false);
     const messagesRef = useRef([]);
     useEffect(() => {
         messagesRef.current = messages;
@@ -87,6 +86,7 @@ const Project = () => {
                 sender: user,
                 timestamp: new Date().toISOString(),
                 fileContents,
+                projectId: project._id
             };
 
             sendMessage("project-message", newMessage);
@@ -120,6 +120,7 @@ const Project = () => {
                     message: `ⓘ Uploaded file: ${filename}`,
                     sender: user,
                     timestamp: new Date().toISOString(),
+                    projectId: project._id
                 };
 
                 sendMessage("project-message", fileUploadMessage);
@@ -140,6 +141,7 @@ const Project = () => {
             message,
             sender: user,
             timestamp: new Date().toISOString(),
+            projectId: project._id
         };
 
         sendMessage("project-message", newMessage);
@@ -159,15 +161,9 @@ const Project = () => {
 
         return (
             <div
-                className="bg-black text-white py-1 rounded-md overflow-auto text-sm"
+                className=" text-white py-1 rounded-md overflow-auto text-sm "
             >
-                <MDEditor.Markdown
-                    source={messageObject.text}
-                    style={{
-                        backgroundColor: "transparent",
-                        color: "white",
-                    }}
-                />
+                {messageObject.text}
             </div>
         );
     }
@@ -263,18 +259,38 @@ const Project = () => {
         }
     }, [messages, shouldScroll]);
 
+    const scrollToBottom = () => {
+        const box = messageBox.current;
+        if (box) {
+            box.scrollTop = box.scrollHeight;
+        }
+    };
+
+    useEffect(() => {
+        const handleScroll = () => {
+            const box = messageBox.current;
+            if (!box) return;
+            const isNearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 50;
+            setShowScrollButton(!isNearBottom);
+        };
+
+        const box = messageBox.current;
+        if (box) {
+            box.addEventListener('scroll', handleScroll);
+            return () => box.removeEventListener('scroll', handleScroll);
+        }
+    }, []);
+
 
     useEffect(() => {
         if (!location.state?.project?._id) return;
-        const { _id: projectId } = location.state.project;
-        let active = true;
-
-        initializeSocket(projectId);
+        const { _id: projectId } = location?.state?.project;
+        // initializeSocket(projectId);
+        
+        joinProjectRoom(projectId);
 
         receiveMessage("project-message", (data) => {
-            if (!active) return;
             console.log(data);
-
             if (data.sender.email === "AI") {
                 try {
                     const message = JSON.parse(data?.message);
@@ -319,7 +335,7 @@ const Project = () => {
         fetchInitialData();
 
         return () => {
-            active = false;
+            leaveProjectRoom(projectId);
         };
     }, []);
 
@@ -434,26 +450,29 @@ const Project = () => {
                     </div>
                 </header>
 
+
                 <div className="conversation-area pt-14 w-full flex-grow flex flex-col h-full relative">
                     <div
                         ref={messageBox}
-                        className="message-box p-3 w-full flex-grow flex flex-col overflow-auto max-h-full">
+                        className="relative message-box p-3 w-full flex-grow flex flex-col overflow-auto max-h-full"
+                    >
                         {loadingMessages && (
                             <div className="text-sm text-gray-500 text-center py-2">Loading...</div>
                         )}
+
                         {messages.map((msg, index) => {
                             const isAi = msg.sender.email === 'AI';
                             const isSelf = msg.sender._id === user._id.toString();
                             const timestamp = formatTimestamp(msg?.timestamp);
                             return (
-
                                 <div
                                     key={msg._id || index}
                                     className={`message group relative flex flex-col max-w-[75%] px-4 py-3 rounded-2xl shadow-sm my-1 transition-all
-                                            ${isAi ? 'bg-gradient-to-br from-gray-900 to-black text-white self-start'
+                                            ${isAi
+                                            ? 'bg-gradient-to-br from-gray-800 to-black text-white self-start'
                                             : isSelf
                                                 ? 'bg-indigo-600 text-white self-end'
-                                                : 'bg-white text-gray-800 border border-gray-200 self-start'
+                                                : 'bg-gray-100 text-gray-800 border border-gray-400 self-start'
                                         }`}
                                 >
                                     {isSelf && (
@@ -485,11 +504,24 @@ const Project = () => {
                                         {timestamp}
                                     </span>
                                 </div>
-
-
                             );
                         })}
+
+                        {showScrollButton && (
+                            <div className="sticky bottom-1 right-1 z-20 flex justify-end pr-1">
+                                <button
+                                    onClick={scrollToBottom}
+                                    className="pointer-events-auto flex items-center gap-1 px-3 py-2 bg-indigo-600/90 text-white rounded-full shadow-2xl ring-2 ring-white/30 hover:bg-indigo-700 hover:ring-white/50 transition-transform hover:scale-105"
+                                    title="Scroll to latest"
+                                >
+                                    <i className="ri-arrow-down-s-line text-xl" />
+                                </button>
+                            </div>
+                        )}
+
+
                     </div>
+
                     <div className="inputField w-full flex flex-col border-t border-gray-200 bg-white">
                         <div className="inputField w-full border-t border-gray-200 bg-white p-3">
                             <div className="flex items-center gap-2">
@@ -561,15 +593,26 @@ const Project = () => {
                         </button>
                     </header>
                     <div className="users flex flex-col gap-2 p-2 overflow-auto">
-                        {project.users && project.users.map(user => (
-                            <div key={user._id} className="user cursor-pointer hover:bg-indigo-100 p-2 flex gap-2 items-center rounded-md">
-                                <div className='aspect-square rounded-full w-fit h-fit flex items-center justify-center p-5 text-white bg-indigo-400'>
-                                    <i className="ri-user-fill absolute"></i>
+                        {project.users && project.users.map(user => {
+                            const isOnline = onlineUsers.includes(user._id);
+
+                            return (
+                                <div
+                                    key={user._id}
+                                    className="user cursor-pointer hover:bg-indigo-100 p-2 flex gap-2 items-center rounded-md"
+                                >
+                                    <div className="relative aspect-square rounded-full w-fit h-fit flex items-center justify-center p-5 text-white bg-indigo-400">
+                                        <i className="ri-user-fill absolute"></i>
+                                        {isOnline && (
+                                            <div className="absolute bottom-0 right-0 w-3 h-3 rounded-full bg-green-500 border-2 border-white" />
+                                        )}
+                                    </div>
+                                    <h1 className="font-medium text-indigo-800">{user.email}</h1>
                                 </div>
-                                <h1 className='font-medium text-indigo-800'>{user.email}</h1>
-                            </div>
-                        ))}
+                            );
+                        })}
                     </div>
+
                 </div>
             </section>
 
@@ -737,22 +780,30 @@ const Project = () => {
                                 .filter(user =>
                                     user.email.toLowerCase().includes(search.toLowerCase())
                                 )
-                                .map(user => (
+                                .map(user => {
+                                    const isSelected = selectedUserId.has(user._id);
+                                    const isOnline = onlineUsers.includes(user._id);
 
-                                    <div
-                                        key={user.id}
-                                        onClick={() => handleUserClick(user._id)}
-                                        className={`cursor-pointer p-3 rounded-lg flex items-center gap-2 transition-colors ${Array.from(selectedUserId).includes(user._id)
-                                            ? 'bg-indigo-100'
-                                            : 'hover:bg-indigo-50'
-                                            }`}
-                                    >
-                                        <div className="w-10 h-10 flex items-center justify-center bg-indigo-500 rounded-full text-white text-lg">
-                                            <i className="ri-user-fill" />
+                                    return (
+                                        <div
+                                            key={user._id}
+                                            onClick={() => handleUserClick(user._id)}
+                                            className={`cursor-pointer p-3 rounded-lg flex items-center gap-3 transition-colors
+                                                    ${isSelected ? 'bg-indigo-100' : 'hover:bg-indigo-50'}
+                                                    `}
+                                        >
+                                            <div className="relative w-10 h-10 flex items-center justify-center bg-indigo-500 rounded-full text-white text-lg">
+                                                <i className="ri-user-fill" />
+                                                {isOnline && (
+                                                    <div className="absolute bottom-0 right-0 w-3 h-3 rounded-full bg-green-500 border-2 border-white" />
+                                                )}
+                                            </div>
+
+                                            <span className="font-medium text-indigo-800 text-sm truncate">{user.email}</span>
                                         </div>
-                                        <span className="font-medium text-indigo-800 text-sm truncate">{user.email}</span>
-                                    </div>
-                                ))}
+                                    );
+                                })}
+
                         </div>
 
                         <button

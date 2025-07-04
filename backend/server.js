@@ -9,6 +9,7 @@ import { generateResult } from './services/ai.service.js';
 import Message from './models/message.model.js';
 const AI_ID = new mongoose.Types.ObjectId('00000000000000000000a111');
 
+const onlineUsers = new Map();
 
 const port = process.env.PORT || 3000;
 
@@ -23,81 +24,93 @@ const io = new Server(server, {
 io.use(async (socket, next) => {
     try {
         const token = socket.handshake.auth?.token || socket.handshake.headers.authorization?.split(' ')[1];
-        const projectId = socket.handshake.query.projectId;
+        const userId = socket.handshake.query.userId;
 
-        if (!mongoose.Types.ObjectId.isValid(projectId)) {
-            return next(new Error('Invalid projectId'));
-        }
-        socket.project = await projectModel.findById(projectId);
-        if (!token) {
-            return next(new Error('Authentication error'))
-        }
+        if (!token || !userId) return next(new Error('Authentication error'));
+
         const decoded = jwt.verify(token, process.env.JWT_SECRET);
-        if (!decoded) {
-            return next(new Error('Authentication error'))
-        }
+        if (!decoded || decoded._id !== userId) return next(new Error('Invalid token'));
+
         socket.user = decoded;
         next();
-    } catch (error) {
-        next(error)
+    } catch (err) {
+        console.error('Socket auth failed:', err);
+        next(new Error('Authentication failed'));
     }
+});
 
-})
+function emitOnlineUsers() {
+    const onlineUserIds = Array.from(onlineUsers.keys());
+    io.emit('online-users', onlineUserIds);
+}
 
+io.on('connection', (socket) => {
+    // console.log(socket.user);
+    console.log(`User ${socket.user.email} connected`);
+    const userId = socket.user._id.toString();
 
-io.on('connection', socket => {
-    socket.roomId = socket.project._id.toString();
-    console.log('a user connected');
-    socket.join(socket.roomId);
+    if (!onlineUsers.has(userId)) {
+        onlineUsers.set(userId, new Set());
+    }
+    onlineUsers.get(userId).add(socket.id);
 
-    socket.on('project-message', async data => {
-        const { message, sender, fileContents } = data;
-        console.log("MESSAGE IS:", message);
+    emitOnlineUsers();
 
-        const aiIsPresentInMessage = message.includes('@ai');
+    socket.on('join-project', async (projectId) => {
+        // console.log("joining..." , projectId);
+        if (!mongoose.Types.ObjectId.isValid(projectId)) return;
+        const project = await projectModel.findById(projectId);
+        if (project) {
+            socket.join(projectId);
+            console.log(`${socket.user.email} joined ${projectId}`);
+        }
+    });
 
+    socket.on('leave-project', (projectId) => {
+        socket.leave(projectId);
+        console.log(`${socket.user.email} left ${projectId}`);
+    });
+
+    socket.on('project-message', async (data) => {
+        const { message, sender, fileContents, projectId } = data;
+        console.log("got ", projectId);
         const savedMessage = await Message.create({
-            projectId: socket.project._id,
+            projectId,
             message,
             sender,
         });
 
-        socket.broadcast.to(socket.roomId).emit('project-message', savedMessage);
+        socket.to(projectId).emit('project-message', savedMessage);
 
-        if (!aiIsPresentInMessage) return;
-
-        try {
+        if (message.includes('@ai')) {
             const prompt = message.replace('@ai', '').trim();
             const fullPrompt = fileContents
                 ? `The following file contents are relevant:\n\n${fileContents}\n\nUser question: ${prompt}`
                 : prompt;
+
             const result = await generateResult(fullPrompt);
-            try {
-                const parsed = JSON.parse(result);
-                console.log("Valid JSON:", parsed);
-            } catch (e) {
-                console.error("Invalid JSON:", e.message);
-                console.log("Raw message:", result);
-            }
+
             const aiMessage = await Message.create({
-                projectId: socket.project._id,
+                projectId,
                 message: result,
-                sender: {
-                    _id: AI_ID,
-                    email: 'AI',
-                },
+                sender: { _id: AI_ID, email: 'AI' },
             });
-            io.to(socket.roomId).emit('project-message', aiMessage.toObject());
-        } catch (err) {
-            console.error('AI response error:', err);
+
+            io.to(projectId).emit('project-message', aiMessage.toObject());
         }
     });
+
     socket.on('disconnect', () => {
-        console.log('user disconnected');
-        socket.leave(socket.roomId);
+        if (onlineUsers.has(userId)) {
+            onlineUsers.get(userId).delete(socket.id);
+            if (onlineUsers.get(userId).size === 0) {
+                onlineUsers.delete(userId);
+            }
+        }
+        emitOnlineUsers();
+        console.log(`User ${socket.user.email} disconnected`);
     });
 });
-
 
 
 

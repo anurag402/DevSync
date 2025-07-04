@@ -5,7 +5,6 @@ import { useNavigate } from 'react-router-dom'
 import toast from 'react-hot-toast'
 
 
-
 const Home = () => {
 
     const { user } = useContext(UserContext)
@@ -15,6 +14,10 @@ const Home = () => {
     const { setUser } = useContext(UserContext)
 
     const navigate = useNavigate()
+
+    useEffect(() => {
+
+    })
 
     async function createProject(e) {
         e.preventDefault();
@@ -45,13 +48,13 @@ const Home = () => {
             localStorage.removeItem('token');
             localStorage.removeItem('user');
             setUser(null);
-            navigate('/root');
+            navigate('/');
         } catch (error) {
             toast.error('Some error occured');
             localStorage.removeItem('token');
             localStorage.removeItem('user');
             setUser(null);
-            navigate('/root');
+            navigate('/');
         }
     };
 
@@ -64,7 +67,6 @@ const Home = () => {
             .catch(err => {
                 console.log(err);
             });
-
     }, [user]);
 
 
