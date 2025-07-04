@@ -18,7 +18,7 @@ const Project = () => {
     const [isSidePanelOpen, setIsSidePanelOpen] = useState(false)
     const [isModalOpen, setIsModalOpen] = useState(false)
     const [selectedUserId, setSelectedUserId] = useState(new Set())
-    const [project, setProject] = useState(location.state.project)
+    const [project, setProject] = useState(location?.state?.project)
     const [shouldScroll, setShouldScroll] = useState(false);
     // console.log("Project: ", project);
     const [message, setMessage] = useState('')
@@ -383,6 +383,39 @@ const Project = () => {
         URL.revokeObjectURL(url);
     };
 
+    const handleDeleteMessage = async (messageId) => {
+        const confirm = window.confirm("Are you sure you want to delete this message?");
+        if (!confirm) return;
+
+        try {
+            await axios.delete(`/projects/delete-message/${messageId}`);
+            setMessages((prev) => prev.filter(msg => msg._id !== messageId));
+            toast.success("Message deleted");
+        } catch (err) {
+            toast.error(err.response?.data?.error || "Failed to delete message");
+        }
+    };
+
+    const handleDeleteFile = async (fileName) => {
+        try {
+            await axios.delete(`/projects/delete-file/${project._id}`, {
+                data: { fileName }
+            });
+            const updated = { ...fileTree };
+            delete updated[fileName];
+            setFileTree(updated);
+            if (currentFile === fileName) {
+                setCurrentFile(null);
+            }
+            toast.success(`Deleted ${fileName}`);
+        } catch (err) {
+            console.error(err);
+            toast.error("Failed to delete file");
+        }
+    };
+
+
+
 
     return (
 
@@ -390,7 +423,7 @@ const Project = () => {
             <section className="left relative flex flex-col h-screen flex-shrink-0 w-[35vw] bg-white border-r border-gray-200 shadow-md">
                 <header className='flex justify-between items-center p-2 px-4 w-full bg-indigo-100 absolute z-10 top-0 border-b border-indigo-200'>
                     <i className="p-2 font-medium ri-arrow-left-line text-indigo-700 scale-110 hover:scale-[125%] transition" onClick={() => navigate("/home")}></i>
-                    <div className='p-2 font-medium text-indigo-700'>{project.name}</div>
+                    <div className='p-2 font-medium text-indigo-700'>{project?.name}</div>
                     <div className='flex flex-row gap-6'>
                         <button className='text-indigo-700 scale-110 hover:scale-[125%] transition' onClick={() => setIsModalOpen(true)}>
                             <i className="ri-add-fill"></i>
@@ -406,7 +439,7 @@ const Project = () => {
                         ref={messageBox}
                         className="message-box p-3 w-full flex-grow flex flex-col overflow-auto max-h-full">
                         {loadingMessages && (
-                            <div className="text-sm text-gray-500 text-center py-2">Loading older messages...</div>
+                            <div className="text-sm text-gray-500 text-center py-2">Loading...</div>
                         )}
                         {messages.map((msg, index) => {
                             const isAi = msg.sender.email === 'AI';
@@ -417,22 +450,29 @@ const Project = () => {
                                 <div
                                     key={msg._id || index}
                                     className={`message group relative flex flex-col max-w-[75%] px-4 py-3 rounded-2xl shadow-sm my-1 transition-all
-    ${isAi
-                                            ? 'bg-gradient-to-br from-gray-900 to-black text-white self-start'
+                                            ${isAi ? 'bg-gradient-to-br from-gray-900 to-black text-white self-start'
                                             : isSelf
                                                 ? 'bg-indigo-600 text-white self-end'
                                                 : 'bg-white text-gray-800 border border-gray-200 self-start'
                                         }`}
                                 >
+                                    {isSelf && (
+                                        <button
+                                            onClick={() => handleDeleteMessage(msg._id)}
+                                            className="absolute -left-7 top-1/2 -translate-y-1/2 opacity-0 group-hover:opacity-100 transition-opacity text-red-500 hover:text-red-700"
+                                            title="Delete message"
+                                        >
+                                            <i className="ri-delete-bin-6-line pr-3"></i>
+                                        </button>
+                                    )}
+
                                     {!isSelf && !isAi && (
                                         <span className="text-xs font-medium text-indigo-500 mb-1">
                                             {msg.sender.email}
                                         </span>
                                     )}
                                     {isAi && (
-                                        <span className="text-xs font-medium text-green-400 mb-1">
-                                            AI
-                                        </span>
+                                        <span className="text-xs font-medium text-green-400 mb-1">AI</span>
                                     )}
 
                                     <div className="text-sm whitespace-pre-wrap break-words leading-relaxed">
@@ -445,6 +485,7 @@ const Project = () => {
                                         {timestamp}
                                     </span>
                                 </div>
+
 
                             );
                         })}
@@ -465,12 +506,6 @@ const Project = () => {
                                     type="text"
                                     placeholder="Type your message..."
                                 />
-                                <button
-                                    onClick={send}
-                                    className="flex items-center justify-center px-4 py-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl shadow transition"
-                                >
-                                    <i className="ri-send-plane-fill text-lg" />
-                                </button>
                                 <input
                                     type="file"
                                     id="file-upload"
@@ -508,6 +543,12 @@ const Project = () => {
                                         <i className="ri-close-fill text-lg" />
                                     </button>
                                 )}
+                                <button
+                                    onClick={send}
+                                    className="flex items-center justify-center px-4 py-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl shadow transition"
+                                >
+                                    <i className="ri-send-plane-fill text-lg" />
+                                </button>
                             </div>
                         </div>
                     </div>
@@ -546,17 +587,35 @@ const Project = () => {
 
                     <div className="file-tree flex-grow overflow-y-auto scrollbar-hide w-full">
                         {Object.keys(fileTree).map((file, index) => (
-                            <button
+                            <div
                                 key={index}
-                                onClick={() => {
-                                    setCurrentFile((prev) => prev === file ? null : file);
-                                }}
-                                className={`overflow-scroll scrollbar-hide tree-element cursor-pointer p-3 text-sm flex items-center hover:bg-indigo-100 w-full text-indigo-800 font-medium ${currentFile === file ? 'bg-indigo-200' : ''}`}
+                                className={`group relative flex items-center justify-between gap-2 px-4 py-2 text-sm font-medium text-indigo-800 hover:bg-indigo-100 w-full ${currentFile === file ? 'bg-indigo-200' : ''
+                                    }`}
                             >
-                                {file}
-                            </button>
+                                <button
+                                    onClick={(e) => {
+                                        e.stopPropagation();
+                                        const confirmDelete = window.confirm(`Delete "${file}"?`);
+                                        if (confirmDelete) handleDeleteFile(file);
+                                    }}
+                                    className="text-red-400 hover:text-red-600 mr-2"
+                                    title="Delete file"
+                                >
+                                    <i className="ri-delete-bin-line"></i>
+                                </button>
+
+                                <button
+                                    onClick={() => {
+                                        setCurrentFile((prev) => (prev === file ? null : file));
+                                    }}
+                                    className="flex-1 text-left overflow-auto scrollbar-hide"
+                                >
+                                    {file}
+                                </button>
+                            </div>
                         ))}
                     </div>
+
                 </div>
 
 

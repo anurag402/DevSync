@@ -34,6 +34,14 @@ router.get('/get-messages',
     authMiddleWare.authUser,
     projectController.getMessages
 )
+router.delete('/delete-message/:messageId',
+    authMiddleWare.authUser,
+    projectController.deleteMessage
+)
+router.delete('/delete-file/:projectId',
+    authMiddleWare.authUser,
+    projectController.deleteFile
+)
 
 router.post('/upload-file',
     authMiddleWare.authUser,

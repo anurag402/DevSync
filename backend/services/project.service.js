@@ -24,11 +24,9 @@ export const createProject = async ({
         }
         throw error;
     }
-
     return project;
 
 }
-
 
 export const getAllProjectByUserId = async ({ userId }) => {
     if (!userId) {
@@ -111,8 +109,7 @@ export const getProjectById = async ({ projectId }) => {
         _id: projectId
     }).populate('users')
 
-    const messages = await messageModel.find({ projectId }).sort({ timestamp: 1 });
-    return { project, messages };
+    return project;
 }
 
 export const getMessages = async ({ projectId, before, limit }) => {
@@ -129,6 +126,33 @@ export const getMessages = async ({ projectId, before, limit }) => {
 
     return messages.reverse();
 };
+
+export const deleteMessage = async ({ messageId, userId }) => {
+    const message = await messageModel.findById(messageId);
+
+    if (!message) {
+        throw new Error('Message not found');
+    }
+
+    if (message.sender._id.toString() !== userId.toString()) {
+        throw new Error('Not authorized');
+    }
+    await messageModel.findByIdAndDelete(messageId);
+    return true;
+};
+export const deleteFile = async ({ projectId, fileName }) => {
+    if (!fileName) throw new Error("Filename not found")
+
+    const project = await projectModel.findById(projectId);
+    if (!project) throw new Error("Project not found")
+
+    if (!project.fileTree[fileName]) throw new Error("File doesn't exist")
+    delete project.fileTree[fileName];
+    project.markModified('fileTree');
+    await project.save();
+    return;
+};
+
 
 export const uploadFile = async ({ fileTree, projectId }) => {
     const project = await projectModel.findById(projectId);

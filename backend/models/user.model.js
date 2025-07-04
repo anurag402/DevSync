@@ -9,8 +9,8 @@ const userSchema = new mongoose.Schema({
         unique: true,
         trim: true,
         lowercase: true,
-        minLength: [ 6, 'Email must be at least 6 characters long' ],
-        maxLength: [ 50, 'Email must not be longer than 50 characters' ]
+        minLength: [6, 'Email must be at least 6 characters long'],
+        maxLength: [50, 'Email must not be longer than 50 characters']
     },
 
     password: {
@@ -30,11 +30,14 @@ userSchema.methods.isValidPassword = async function (password) {
 
 userSchema.methods.generateJWT = function () {
     return jwt.sign(
-        { email: this.email },
+        {
+            _id: this._id,
+            email: this.email,
+        },
         process.env.JWT_SECRET,
         { expiresIn: '24h' }
     );
-}
+};
 
 
 const User = mongoose.model('user', userSchema);

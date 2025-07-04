@@ -67,10 +67,9 @@ export const addUserToProject = async (req, res) => {
 export const getProjectById = async (req, res) => {
     const { projectId } = req.params;
     try {
-        const { project, messages } = await projectService.getProjectById({ projectId });
+        const project = await projectService.getProjectById({ projectId });
         return res.status(200).json({
-            project,
-            messages
+            project
         })
     } catch (err) {
         console.log(err)
@@ -99,6 +98,32 @@ export const getMessages = async (req, res) => {
     } catch (err) {
         console.error(err);
         res.status(500).json({ error: 'Internal Server Error' });
+    }
+};
+
+export const deleteMessage = async (req, res) => {
+    const { messageId } = req.params;
+    const userId = req.user._id; 
+
+    try {
+        await projectService.deleteMessage({ messageId, userId });
+        res.json({ success: true });
+    } catch (err) {
+        console.error(err);
+        res.status(400).json({ errors: 'Could not delete message' });
+    }
+};
+
+export const deleteFile = async (req, res) => {
+    const { projectId } = req.params;
+    const {fileName} = req.body;
+console.log("file is ", fileName);
+    try {
+        await projectService.deleteFile({ projectId, fileName });
+        res.json({ success: true });
+    } catch (err) {
+        console.error(err);
+        res.status(400).json({ errors: 'Could not delete file' });
     }
 };
 
