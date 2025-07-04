@@ -17,7 +17,7 @@ export const createProject = async (req, res) => {
         res.status(201).json(newProject);
     } catch (err) {
         console.log(err);
-        res.status(400).json({errors: err.message});
+        res.status(400).json({ errors: err.message });
     }
 }
 
@@ -67,7 +67,7 @@ export const addUserToProject = async (req, res) => {
 export const getProjectById = async (req, res) => {
     const { projectId } = req.params;
     try {
-        const {project, messages} = await projectService.getProjectById({ projectId });
+        const { project, messages } = await projectService.getProjectById({ projectId });
         return res.status(200).json({
             project,
             messages
@@ -77,6 +77,32 @@ export const getProjectById = async (req, res) => {
         res.status(400).json({ errors: err.message })
     }
 }
+
+export const getMessages = async (req, res) => {
+    const { projectId, before, limit = 20 } = req.query;
+
+    if (!projectId) {
+        return res.status(400).json({ error: 'Missing projectId' });
+    }
+
+    try {
+        const messages = await projectService.getMessages({
+            projectId,
+            before,
+            limit,
+        });
+
+        res.json({
+            messages,
+            hasMore: messages.length === parseInt(limit),
+        });
+    } catch (err) {
+        console.error(err);
+        res.status(500).json({ error: 'Internal Server Error' });
+    }
+};
+
+
 
 export const updateFileTree = async (req, res) => {
     const errors = validationResult(req);

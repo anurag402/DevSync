@@ -1,10 +1,11 @@
-import React, { useState, useEffect, useContext, useRef } from 'react'
+import React, { useState, useEffect, useContext, useRef, useLayoutEffect } from 'react'
 import { UserContext } from '../context/user.context'
 import { useNavigate, useLocation } from 'react-router-dom'
 import axios from '../config/axios'
 import { initializeSocket, receiveMessage, sendMessage } from '../config/socket'
 import MDEditor from "@uiw/react-md-editor";
 import hljs from 'highlight.js';
+import { useCallback } from 'react'
 
 
 const Project = () => {
@@ -19,12 +20,23 @@ const Project = () => {
     // console.log("Project: ", project);
     const [message, setMessage] = useState('')
     const { user } = useContext(UserContext)
-    const messageBox = React.createRef()
+    const messageBox = useRef(null);
     const [users, setUsers] = useState([])
     const [messages, setMessages] = useState([])
     const [fileTree, setFileTree] = useState({})
     const [currentFile, setCurrentFile] = useState(null)
     const [isExplorerCollapsed, setIsExplorerCollapsed] = useState(false);
+    const [hasMoreMessages, setHasMoreMessages] = useState(true);
+    const [loadingMessages, setLoadingMessages] = useState(false);
+    const messagesRef = useRef([]);
+    useEffect(() => {
+        messagesRef.current = messages;
+    }, [messages]);
+    const scrollMeta = useRef({
+        prevHeight: 0,
+        prevScrollTop: 0,
+        shouldRestore: false,
+    });
 
 
     const handleUserClick = (id) => {
@@ -128,6 +140,75 @@ const Project = () => {
     };
 
 
+    const fetchMoreMessages = useCallback(async () => {
+        if (!hasMoreMessages || loadingMessages) return;
+
+        const el = messageBox.current;
+        if (!el) return;
+
+
+        setLoadingMessages(true);
+
+        try {
+            const oldestMessage = messages[0];
+            const res = await axios.get("/projects/get-messages", {
+                params: {
+                    projectId: location.state.project._id,
+                    before: oldestMessage?.timestamp,
+                    limit: 30,
+                },
+            });
+
+            scrollMeta.current.prevHeight = el.scrollHeight;
+            scrollMeta.current.prevScrollTop = el.scrollTop;
+            scrollMeta.current.shouldRestore = true;
+            setMessages((prev) => {
+                const existingIds = new Set(prev.map((m) => m._id));
+                const newMessages = res.data.messages.filter((m) => !existingIds.has(m._id));
+                return [...newMessages, ...prev];
+            });
+            setHasMoreMessages(res.data.hasMore);
+        } catch (err) {
+            toast.error("Error loading messages");
+        } finally {
+            setLoadingMessages(false);
+        }
+    }, [hasMoreMessages, loadingMessages, messages]);
+
+    useLayoutEffect(() => {
+        if (!scrollMeta.current.shouldRestore) return;
+        const el = messageBox.current;
+        if (!el) return;
+
+        const newHeight = el.scrollHeight;
+        const delta = newHeight - scrollMeta.current.prevHeight;
+        el.scrollTop = scrollMeta.current.prevScrollTop + delta;
+
+        scrollMeta.current.shouldRestore = false;
+    }, [messages]);
+
+
+    useEffect(() => {
+        const el = messageBox.current;
+        if (!el) return;
+        let debounceTimer;
+        const handleScroll = () => {
+            clearTimeout(debounceTimer);
+            debounceTimer = setTimeout(() => {
+                if (el.scrollTop < 300 && hasMoreMessages && !loadingMessages) {
+                    fetchMoreMessages();
+                }
+            }, 200);
+        };
+
+        el.addEventListener("scroll", handleScroll);
+        return () => {
+            el.removeEventListener("scroll", handleScroll);
+            clearTimeout(debounceTimer);
+        };
+    }, [hasMoreMessages, loadingMessages, fetchMoreMessages]);
+
+
     useEffect(() => {
         if (shouldScroll && messageBox.current) {
             messageBox.current.scrollTop = messageBox.current.scrollHeight;
@@ -169,22 +250,25 @@ const Project = () => {
             setMessages((prevMessages) => [...prevMessages, data]);
         });
 
-        const fetchProjectAndUsers = async () => {
+        const fetchInitialData = async () => {
             try {
                 const projectRes = await axios.get(`/projects/get-project/${projectId}`);
-                console.log("project data", projectRes.data);
                 setProject(projectRes.data?.project);
-                setMessages(projectRes.data?.messages);
                 setFileTree(projectRes.data?.project.fileTree || {});
                 const usersRes = await axios.get("/users/all");
                 setUsers(usersRes.data.users);
+                const messagesRes = await axios.get("/projects/get-messages", {
+                    params: { projectId, limit: 20 },
+                });
+                setMessages(messagesRes.data?.messages);
+                setHasMoreMessages(messagesRes.data?.hasMore);
                 setShouldScroll(true);
             } catch (err) {
-                console.error("Error fetching data", err);
+                console.error("Error loading data", err);
             }
         };
 
-        fetchProjectAndUsers();
+        fetchInitialData();
 
         return () => {
             active = false;
@@ -255,7 +339,7 @@ const Project = () => {
         <main className='h-screen w-screen flex bg-gradient-to-br from-indigo-50 via-white to-indigo-100'>
             <section className="left relative flex flex-col h-screen flex-shrink-0 w-[35vw] bg-white border-r border-gray-200 shadow-md">
                 <header className='flex justify-between items-center p-2 px-4 w-full bg-indigo-100 absolute z-10 top-0 border-b border-indigo-200'>
-                    <i class="p-2 font-medium ri-arrow-left-line text-indigo-700 scale-110 hover:scale-[125%] transition" onClick={() => navigate("/home")}></i>
+                    <i className="p-2 font-medium ri-arrow-left-line text-indigo-700 scale-110 hover:scale-[125%] transition" onClick={() => navigate("/home")}></i>
                     <div className='p-2 font-medium text-indigo-700'>{project.name}</div>
                     <div className='flex flex-row gap-6'>
                         <button className='text-indigo-700 scale-110 hover:scale-[125%] transition' onClick={() => setIsModalOpen(true)}>
@@ -271,7 +355,11 @@ const Project = () => {
                     <div
                         ref={messageBox}
                         className="message-box p-3 w-full flex-grow flex flex-col overflow-auto max-h-full"
-                    >
+                        style={{ overflowAnchor: 'none' }}                    >
+                        {loadingMessages && (
+                            <div className="text-sm text-gray-500 text-center py-2">Loading older messages...</div>
+                        )}
+
                         {messages.map((msg, index) => {
                             const isAi = msg.sender.email === 'AI';
                             const isSelf = msg.sender._id === user._id.toString();
@@ -312,23 +400,39 @@ const Project = () => {
                     </div>
 
 
-                    <div className="inputField w-full flex absolute bottom-0 border-t border-indigo-200 bg-white">
-                        <input
-                            value={message}
-                            onChange={(e) => setMessage(e.target.value)}
-                            onKeyDown={(e) => {
-                                if (e.key === 'Enter' && !e.shiftKey) {
-                                    e.preventDefault();
-                                    send();
-                                }
-                            }}
-                            className='p-3 px-4 flex-grow border-none outline-none text-gray-800'
-                            type="text"
-                            placeholder='Enter message'
-                        />
-                        <button onClick={send} className='px-5 bg-indigo-700 text-white'>
-                            <i className="ri-send-plane-fill"></i>
-                        </button>
+                    <div className="inputField w-full flex flex-col absolute bottom-0 border-t border-indigo-200 bg-white">
+                        <div className="flex">
+                            <input
+                                value={message}
+                                onChange={(e) => setMessage(e.target.value)}
+                                onKeyDown={(e) => {
+                                    if (e.key === 'Enter' && !e.shiftKey) {
+                                        e.preventDefault();
+                                        send();
+                                    }
+                                }}
+                                className="p-3 px-4 flex-grow border-none outline-none text-gray-800"
+                                type="text"
+                                placeholder="Enter message"
+                            />
+                            <button onClick={send} className="px-5 bg-indigo-700 text-white">
+                                <i className="ri-send-plane-fill"></i>
+                            </button>
+                        </div>
+
+                        <div className="flex items-center gap-2 p-2">
+                            <input type="file" onChange={(e) => setFile(e.target.files[0])} />
+                            <input
+                                type="text"
+                                className="border px-2 py-1 text-sm"
+                                placeholder="Filename (e.g., app.js)"
+                                value={filename}
+                                onChange={(e) => setFilename(e.target.value)}
+                            />
+                            <button onClick={handleFileUpload} className="bg-green-600 text-white px-3 py-1 text-sm rounded">
+                                Upload File
+                            </button>
+                        </div>
                     </div>
                 </div>
 

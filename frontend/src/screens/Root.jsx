@@ -7,10 +7,9 @@ const Root = () => {
       <h1 className="text-5xl font-bold text-indigo-700 mb-4">Welcome to DevSync</h1>
       <p className="text-lg text-gray-700 max-w-xl mb-8">
         DevSync is your collaborative space for developer group chats, powered by AI.
-        Mention <span className="font-mono text-indigo-600">@ai</span> in your conversation to
-        message the AI, from debugging to code generation. Run AI-suggested code
-        right inside your chat.
+        Mention <span className="font-mono text-indigo-600">@ai</span> to get instant help with debugging, code generation, and explanations.
       </p>
+
       <div className="flex gap-4 mb-8">
         <button
           onClick={() => navigate("/register")}

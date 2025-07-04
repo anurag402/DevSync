@@ -16,7 +16,7 @@ export const createProject = async ({
     try {
         project = await projectModel.create({
             name,
-            users: [ userId ]
+            users: [userId]
         });
     } catch (error) {
         if (error.code === 11000) {
@@ -112,8 +112,25 @@ export const getProjectById = async ({ projectId }) => {
     }).populate('users')
 
     const messages = await messageModel.find({ projectId }).sort({ timestamp: 1 });
-    return {project, messages};
+    return { project, messages };
 }
+
+export const getMessages = async ({ projectId, before, limit }) => {
+    const query = { projectId };
+
+    if (before) {
+        query.timestamp = { $lt: new Date(before) };
+    }
+
+    const messages = await messageModel
+        .find(query)
+        .sort({ timestamp: -1 })
+        .limit(parseInt(limit));
+
+    return messages.reverse(); 
+};
+
+
 
 export const updateFileTree = async ({ projectId, fileTree }) => {
     if (!projectId) {
