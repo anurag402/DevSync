@@ -14,21 +14,24 @@ const Login = () => {
 
     const navigate = useNavigate()
 
-    function submitHandler(e) {
-        e.preventDefault()
-        axios.post('/users/login', {
-            email,
-            password
-        }).then((res) => {
-            console.log(res.data)
-            localStorage.setItem('token', res.data.token)
+    async function submitHandler(e) {
+        e.preventDefault();
+
+        try {
+            const res = await axios.post('/users/login', { email, password });
+
+            console.log(res.data);
+            localStorage.setItem('token', res.data.token);
             localStorage.setItem('user', JSON.stringify(res.data.user));
-            setUser(res.data.user)
-            navigate('/home')
-        }).catch((err) => {
-            toast.error(err.response?.data?.errors || "Something went wrong")
-        })
+            setUser(res.data.user);
+            toast.success("Login successful")
+            navigate('/home');
+        } catch (err) {
+            // console.error(err);
+            toast.error(err.response?.data?.errors || "Some error occured");
+        }
     }
+
 
     return (
         <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-indigo-100 via-white to-indigo-200 px-4">

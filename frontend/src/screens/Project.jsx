@@ -6,12 +6,15 @@ import { initializeSocket, receiveMessage, sendMessage } from '../config/socket'
 import MDEditor from "@uiw/react-md-editor";
 import hljs from 'highlight.js';
 import { useCallback } from 'react'
+import toast from 'react-hot-toast'
+
 
 
 const Project = () => {
 
     const location = useLocation()
     const navigate = useNavigate();
+    const [search, setSearch] = useState('');
     const [isSidePanelOpen, setIsSidePanelOpen] = useState(false)
     const [isModalOpen, setIsModalOpen] = useState(false)
     const [selectedUserId, setSelectedUserId] = useState(new Set())
@@ -75,7 +78,7 @@ const Project = () => {
             const fileContents = fileTree[fileName]?.file?.contents;
 
             if (!fileContents) {
-                alert("Could not find the selected file.");
+                toast.error("Could not find the selected file")
                 return;
             }
 
@@ -127,8 +130,7 @@ const Project = () => {
                 setShouldScroll(true);
                 return;
             } catch (err) {
-                console.error("File upload failed", err);
-                alert("File upload failed");
+                toast.error("File upload failed")
                 return;
             }
         }
@@ -178,7 +180,8 @@ const Project = () => {
             });
             // console.log("AI files auto-saved to backend.");
         } catch (err) {
-            console.error("Failed to auto-save AI files:", err);
+            // console.error("Failed to auto-save AI files:", err);
+            toast.error("Failed to save file(s)")
         }
     };
 
@@ -308,7 +311,8 @@ const Project = () => {
                 setHasMoreMessages(messagesRes.data?.hasMore);
                 setShouldScroll(true);
             } catch (err) {
-                console.error("Error loading data", err);
+                // console.error("Error loading data", err);
+                toast.error("Error loading data")
             }
         };
 
@@ -332,7 +336,8 @@ const Project = () => {
                 },
             });
         } catch (err) {
-            console.error("Failed to save file:", err);
+            // console.error("Failed to save file:", err);
+            toast.error("Failed to save file")
         }
     };
 
@@ -380,7 +385,7 @@ const Project = () => {
 
 
     return (
-        
+
         <main className='h-screen w-screen flex bg-gradient-to-br from-indigo-50 via-white to-indigo-100'>
             <section className="left relative flex flex-col h-screen flex-shrink-0 w-[35vw] bg-white border-r border-gray-200 shadow-md">
                 <header className='flex justify-between items-center p-2 px-4 w-full bg-indigo-100 absolute z-10 top-0 border-b border-indigo-200'>
@@ -390,65 +395,63 @@ const Project = () => {
                         <button className='text-indigo-700 scale-110 hover:scale-[125%] transition' onClick={() => setIsModalOpen(true)}>
                             <i className="ri-add-fill"></i>
                         </button>
-                        <button onClick={() => setIsSidePanelOpen(!isSidePanelOpen)} className=' text-indigo-700 hover:scale-[125%] transition'>
+                        <button onClick={() => setIsSidePanelOpen(!isSidePanelOpen)} className=' text-indigo-700 scale-110 hover:scale-[125%] transition'>
                             <i className="ri-group-fill"></i>
                         </button>
                     </div>
                 </header>
 
-                <div className="conversation-area pt-14 w-full pb-14 flex-grow flex flex-col h-full relative">
+                <div className="conversation-area pt-14 w-full flex-grow flex flex-col h-full relative">
                     <div
                         ref={messageBox}
                         className="message-box p-3 w-full flex-grow flex flex-col overflow-auto max-h-full">
                         {loadingMessages && (
                             <div className="text-sm text-gray-500 text-center py-2">Loading older messages...</div>
                         )}
-
                         {messages.map((msg, index) => {
-                            
                             const isAi = msg.sender.email === 'AI';
                             const isSelf = msg.sender._id === user._id.toString();
                             const timestamp = formatTimestamp(msg?.timestamp);
                             return (
-                                
+
                                 <div
                                     key={msg._id || index}
-                                    className={`message flex flex-col w-fit max-w-[75%] px-4 py-2 rounded-xl shadow-sm my-1 ${isAi
-                                        ? 'bg-black text-white'
-                                        : isSelf
-                                            ? 'ml-auto bg-indigo-200 text-gray-900'
-                                            : 'bg-white text-gray-800 border border-gray-200'
+                                    className={`message group relative flex flex-col max-w-[75%] px-4 py-3 rounded-2xl shadow-sm my-1 transition-all
+    ${isAi
+                                            ? 'bg-gradient-to-br from-gray-900 to-black text-white self-start'
+                                            : isSelf
+                                                ? 'bg-indigo-600 text-white self-end'
+                                                : 'bg-white text-gray-800 border border-gray-200 self-start'
                                         }`}
                                 >
                                     {!isSelf && !isAi && (
-                                        <span className="text-xs font-semibold text-indigo-600 mb-1">
+                                        <span className="text-xs font-medium text-indigo-500 mb-1">
                                             {msg.sender.email}
                                         </span>
                                     )}
-
                                     {isAi && (
-                                        <span className="text-xs font-semibold text-green-400 mb-1">
+                                        <span className="text-xs font-medium text-green-400 mb-1">
                                             AI
                                         </span>
                                     )}
 
-                                    <div className="text-left text-sm whitespace-pre-wrap break-words">
+                                    <div className="text-sm whitespace-pre-wrap break-words leading-relaxed">
                                         {isAi ? WriteAiMessage(msg.message) : msg.message}
                                     </div>
+
                                     <span
-                                        className={`text-[10px] self-end opacity-60 ${isAi ? 'text-gray-300' : 'text-gray-600'}`}
+                                        className={`text-[10px] text-right opacity-60 ${isSelf ? 'text-white self-end' : isAi ? 'text-gray-400' : 'text-gray-500'}`}
                                     >
                                         {timestamp}
                                     </span>
                                 </div>
+
                             );
                         })}
                     </div>
-
-
-                    <div className="inputField w-full flex flex-col absolute bottom-0 border-t border-indigo-200 bg-white">
-                        <div className="inputField w-full flex flex-col absolute bottom-0 border-t border-indigo-200 bg-white p-2">
-                            <div className="flex items-center gap-2 flex-wrap">
+                    <div className="inputField w-full flex flex-col border-t border-gray-200 bg-white">
+                        <div className="inputField w-full border-t border-gray-200 bg-white p-3">
+                            <div className="flex items-center gap-2">
                                 <input
                                     value={message}
                                     onChange={(e) => setMessage(e.target.value)}
@@ -458,35 +461,38 @@ const Project = () => {
                                             send();
                                         }
                                     }}
-                                    className="flex-grow p-3 px-4 rounded-md border border-gray-300 outline-none text-gray-800 text-sm"
+                                    className="flex-grow p-3 px-4 rounded-xl border border-gray-300 focus:ring-2 focus:ring-indigo-400 outline-none text-sm text-gray-900 shadow-sm"
                                     type="text"
-                                    placeholder="Enter message"
+                                    placeholder="Type your message..."
                                 />
-
                                 <button
                                     onClick={send}
-                                    className="flex items-center justify-center px-4 py-3 bg-indigo-700 text-white rounded-md hover:bg-indigo-800 transition"
+                                    className="flex items-center justify-center px-4 py-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl shadow transition"
                                 >
                                     <i className="ri-send-plane-fill text-lg" />
                                 </button>
-
                                 <input
                                     type="file"
                                     id="file-upload"
+                                    accept=".txt,.js,.ts,.jsx,.tsx,.html,.css,.json,.md,.csv"
                                     onChange={(e) => {
                                         const selected = e.target.files[0];
                                         if (selected) {
+                                            if (selected.size > 500 * 1024) {
+                                                toast.error("Invalid file type or size. Please select a supported file under 500 KB.")
+                                                e.target.value = '';
+                                                return;
+                                            }
                                             setFile(selected);
                                             setFilename(selected.name);
                                         }
                                     }}
                                     className="hidden"
                                 />
-
                                 {!file ? (
                                     <label
                                         htmlFor="file-upload"
-                                        className="flex items-center justify-center px-4 py-3 bg-gray-200 hover:bg-gray-300 text-gray-800 rounded-md cursor-pointer border border-gray-300 transition"
+                                        className="flex items-center justify-center px-4 py-3 bg-gray-100 hover:bg-gray-200 text-gray-800 rounded-xl cursor-pointer border border-gray-300 transition shadow"
                                     >
                                         <i className="ri-attachment-2 text-lg" />
                                     </label>
@@ -496,19 +502,16 @@ const Project = () => {
                                             setFile(null);
                                             setFilename('');
                                         }}
-                                        className="flex items-center justify-center px-4 py-3 bg-red-100 hover:bg-red-200 text-red-600 rounded-md border border-red-300 transition"
+                                        className="flex items-center justify-center px-4 py-3 bg-red-100 hover:bg-red-200 text-red-600 rounded-xl border border-red-300 shadow transition"
                                         title="Remove selected file"
                                     >
                                         <i className="ri-close-fill text-lg" />
                                     </button>
                                 )}
                             </div>
-
                         </div>
-
                     </div>
                 </div>
-
                 <div className={`sidePanel w-full h-full flex flex-col gap-2 bg-indigo-50 absolute transition-all ${isSidePanelOpen ? 'translate-x-0' : '-translate-x-full'} top-0 z-20`}>
                     <header className='flex justify-between items-center px-4 p-2 bg-indigo-100 border-b border-indigo-200'>
                         <h1 className='font-semibold text-lg text-indigo-700'>Collaborators</h1>
@@ -548,7 +551,7 @@ const Project = () => {
                                 onClick={() => {
                                     setCurrentFile((prev) => prev === file ? null : file);
                                 }}
-                                className={`overflow-scroll scrollbar-hide tree-element cursor-pointer p-3 px-4 flex items-center gap-2 hover:bg-indigo-100 w-full text-indigo-800 font-medium ${currentFile === file ? 'bg-indigo-100' : ''}`}
+                                className={`overflow-scroll scrollbar-hide tree-element cursor-pointer p-3 text-sm flex items-center hover:bg-indigo-100 w-full text-indigo-800 font-medium ${currentFile === file ? 'bg-indigo-200' : ''}`}
                             >
                                 {file}
                             </button>
@@ -601,7 +604,7 @@ const Project = () => {
                                     className="cursor-pointer flex-shrink-0 flex items-center justify-center p-4 bg-indigo-100 border-b border-indigo-200"
                                 >
                                     <div className="text-center text-indigo-700 font-medium w-full m-auto">
-                                        Select file to view it
+                                        Select a file to view it
                                     </div>
                                 </header>
 
@@ -613,9 +616,9 @@ const Project = () => {
                     <div className="bottom flex-grow overflow-auto bg-white scrollbar-hide">
                         {fileTree[currentFile] && (
                             <div className="code-editor-area h-full overflow-auto flex-grow p-4 scrollbar-hide">
-                                <pre className="hljs h-full overflow-auto scrollbar-hide">
+                                <pre className="hljs h-full rounded-lg border border-gray-200 shadow-inner overflow-auto">
                                     <code
-                                        className="hljs h-full outline-none overflow-auto scrollbar-hide"
+                                        className="hljs h-full outline-none text-sm leading-relaxed font-mono overflow-auto scrollbar-hide"
                                         contentEditable
                                         suppressContentEditableWarning
                                         onBlur={(e) => {
@@ -629,58 +632,79 @@ const Project = () => {
                                                 },
                                             };
                                             setFileTree(ft);
-                                            // saveFileTree(currentFile, updatedContent);
                                         }}
                                         dangerouslySetInnerHTML={{
                                             __html: hljs.highlight('javascript', fileTree[currentFile].file.contents).value,
                                         }}
-                                        style={{ whiteSpace: 'pre-wrap', paddingBottom: '25rem', counterSet: 'line-numbering' }}
+                                        style={{
+                                            whiteSpace: 'pre-wrap',
+                                            paddingBottom: '20rem',
+                                            counterSet: 'line-numbering',
+                                        }}
                                     />
                                 </pre>
                             </div>
                         )}
                     </div>
+
                 </div>
             </section>
 
             {isModalOpen && (
                 <div className="fixed inset-0 bg-black bg-opacity-40 flex items-center justify-center z-50">
-                    <div className="bg-white p-4 rounded-xl shadow-xl w-96 max-w-full relative">
-                        <header className='flex justify-between items-center mb-4'>
-                            <h2 className='text-xl font-semibold text-indigo-700'>Select users to add them</h2>
+                    <div className="bg-white p-6 rounded-2xl shadow-2xl w-96 max-w-full relative">
+                        <header className="flex justify-between items-center mb-5">
+                            <h2 className="text-xl font-semibold text-indigo-700">Select users to add</h2>
                             <button
                                 onClick={() => {
                                     setIsModalOpen(false);
                                     setSelectedUserId(new Set());
                                 }}
-                                className="p-2 text-indigo-700"
+                                className="p-2 text-indigo-700 hover:text-indigo-900 transition"
                             >
-                                <i className="ri-close-fill"></i>
+                                <i className="ri-close-fill text-2xl"></i>
                             </button>
-
                         </header>
-                        <div className="users-list flex flex-col gap-2 max-h-96 overflow-auto mb-16">
-                            {users.map(user => (
-                                <div
-                                    key={user.id}
-                                    className={`user cursor-pointer hover:bg-indigo-100 ${Array.from(selectedUserId).includes(user._id) ? 'bg-indigo-100' : ''} p-2 flex gap-2 items-center rounded-md`}
-                                    onClick={() => handleUserClick(user._id)}
-                                >
-                                    <div className='aspect-square relative rounded-full w-fit h-fit flex items-center justify-center p-5 text-white bg-indigo-500'>
-                                        <i className="ri-user-fill absolute"></i>
+                        <input
+                            type="text"
+                            value={search}
+                            onChange={(e) => setSearch(e.target.value)}
+                            placeholder="Search by email"
+                            className="w-full mb-4 px-4 py-2 text-sm border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-400"
+                        />
+
+                        <div className="users-list flex flex-col max-h-80 overflow-auto scrollbar-hide mb-20">
+                            {users
+                                .filter(user =>
+                                    user.email.toLowerCase().includes(search.toLowerCase())
+                                )
+                                .map(user => (
+
+                                    <div
+                                        key={user.id}
+                                        onClick={() => handleUserClick(user._id)}
+                                        className={`cursor-pointer p-3 rounded-lg flex items-center gap-2 transition-colors ${Array.from(selectedUserId).includes(user._id)
+                                            ? 'bg-indigo-100'
+                                            : 'hover:bg-indigo-50'
+                                            }`}
+                                    >
+                                        <div className="w-10 h-10 flex items-center justify-center bg-indigo-500 rounded-full text-white text-lg">
+                                            <i className="ri-user-fill" />
+                                        </div>
+                                        <span className="font-medium text-indigo-800 text-sm truncate">{user.email}</span>
                                     </div>
-                                    <h1 className='font-medium text-indigo-800'>{user.email}</h1>
-                                </div>
-                            ))}
+                                ))}
                         </div>
+
                         <button
                             onClick={addCollaborators}
-                            className='absolute bottom-4 left-1/2 transform -translate-x-1/2 px-4 py-2 bg-indigo-600 text-white rounded-md shadow hover:bg-indigo-700'
+                            className="absolute bottom-5 left-1/2 -translate-x-1/2 px-5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium rounded-md shadow-md transition"
                         >
                             Add Collaborators
                         </button>
                     </div>
                 </div>
+
             )}
         </main>
 

@@ -2,6 +2,9 @@ import React, { useContext, useState, useEffect } from 'react'
 import { UserContext } from '../context/user.context'
 import axios from "../config/axios"
 import { useNavigate } from 'react-router-dom'
+import toast from 'react-hot-toast'
+
+
 
 const Home = () => {
 
@@ -13,24 +16,28 @@ const Home = () => {
 
     const navigate = useNavigate()
 
-    function createProject(e) {
-        e.preventDefault()
-        console.log({ projectName })
-        axios.post('/projects/create', { name: projectName })
-            .then((res) => {
-                console.log(res);
-                setIsModalOpen(false);
-                setProjectName('');
-                return axios.get('/projects/all');
-            })
-            .then(res => {
-                setProject(res.data.projects);
-            })
-            .catch((error) => {
-                console.log(error);
-            });
+    async function createProject(e) {
+        e.preventDefault();
 
+        if (!projectName.trim()) {
+            toast.error("Project name cannot be empty");
+            return;
+        }
+
+        try {
+            await axios.post('/projects/create', { name: projectName });
+            setIsModalOpen(false);
+            setProjectName('');
+            const allProjectsRes = await axios.get('/projects/all');
+            setProject(allProjectsRes.data.projects);
+            toast.success("Project created successfully")
+        } catch (err) {
+            console.error(err);
+            const message = err.response.data?.errors || "Failed to create project";
+            toast.error(message);
+        }
     }
+
 
     const handleSignOut = async () => {
         try {
@@ -40,11 +47,13 @@ const Home = () => {
             setUser(null);
             navigate('/root');
         } catch (error) {
-            console.error('Logout failed:', error);
+            toast.error('Some error occured');
+            localStorage.removeItem('token');
+            localStorage.removeItem('user');
+            setUser(null);
+            navigate('/root');
         }
     };
-
-
 
     useEffect(() => {
         if (!user) return;
@@ -61,37 +70,34 @@ const Home = () => {
 
     return (
         <main className="p-6 bg-gradient-to-br from-indigo-50 via-white to-indigo-100 min-h-screen">
-            <div className="flex justify-between mb-4">
+            <div className="flex flex-wrap justify-between items-center gap-4 mb-6">
                 <button
                     onClick={() => setIsModalOpen(true)}
-                    className="project flex items-center justify-center px-4 py-2 border border-indigo-300 text-indigo-700 font-medium bg-white rounded-xl hover:bg-indigo-50 transition min-w-52 shadow-sm"
+                    className="flex items-center justify-center gap-2 px-5 py-2 min-w-52 border border-indigo-300 text-indigo-700 font-medium bg-white rounded-xl hover:bg-indigo-50 transition shadow-sm"
                 >
                     + New Project
-                    <i className="ri-link ml-2"></i>
+                    <i className="ri-link" />
                 </button>
+
                 <button
                     onClick={handleSignOut}
-                    className="px-4 py-2 bg-red-500 text-white rounded-md font-medium shadow hover:bg-red-600 transition"
+                    className="px-5 py-2 bg-red-500 hover:bg-red-600 text-white font-medium rounded-md shadow transition"
                 >
                     Sign Out
                 </button>
             </div>
-            <div className="projects flex flex-wrap gap-4">
 
+            <div className="projects grid grid-cols-2 md:grid-cols-4 lg:grid-cols-5 gap-4">
                 {project.map((project) => (
                     <div
                         key={project._id}
-                        onClick={() => {
-                            navigate(`/project`, {
-                                state: { project },
-                            });
-                        }}
-                        className="project flex flex-col gap-2 cursor-pointer p-4 border border-gray-200 bg-white rounded-xl shadow hover:shadow-md hover:bg-indigo-50 transition min-w-52"
+                        onClick={() => navigate(`/project`, { state: { project } })}
+                        className="cursor-pointer p-4 bg-white border border-gray-200 rounded-xl shadow hover:shadow-md hover:bg-indigo-50 transition flex flex-col gap-2 min-w-52"
                     >
                         <h2 className="font-semibold text-indigo-700 truncate">{project.name}</h2>
 
-                        <div className="flex gap-2 items-center text-sm text-gray-600">
-                            <i className="ri-user-line"></i>
+                        <div className="flex items-center gap-2 text-sm text-gray-600">
+                            <i className="ri-user-line" />
                             <p>
                                 <small>Collaborators:</small> {project.users.length}
                             </p>
@@ -103,7 +109,7 @@ const Home = () => {
             {isModalOpen && (
                 <div className="fixed inset-0 flex items-center justify-center bg-black bg-opacity-40 backdrop-blur-sm z-50">
                     <div className="bg-white p-6 rounded-2xl shadow-xl w-full max-w-md border border-gray-100">
-                        <h2 className="text-2xl font-bold text-indigo-700 mb-4">Create New Project</h2>
+                        <h2 className="text-2xl font-bold text-indigo-700 mb-5">Create New Project</h2>
                         <form onSubmit={createProject}>
                             <div className="mb-5">
                                 <label className="block text-sm font-medium text-gray-700 mb-1">Project Name</label>
@@ -120,14 +126,14 @@ const Home = () => {
                             <div className="flex justify-end gap-3">
                                 <button
                                     type="button"
-                                    className="px-4 py-2 rounded-md text-gray-600 hover:bg-gray-100 transition"
-                                    onClick={() => setIsModalOpen(false)}
+                                    className="px-4 py-2 text-gray-600 hover:bg-gray-100 rounded-md transition"
+                                    onClick={() => { setIsModalOpen(false); setProjectName("") }}
                                 >
                                     Cancel
                                 </button>
                                 <button
                                     type="submit"
-                                    className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-md shadow-md transition"
+                                    className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-medium rounded-md shadow-md transition"
                                 >
                                     Create
                                 </button>
@@ -137,6 +143,7 @@ const Home = () => {
                 </div>
             )}
         </main>
+
 
     )
 }
