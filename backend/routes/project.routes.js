@@ -35,6 +35,11 @@ router.get('/get-messages',
     projectController.getMessages
 )
 
+router.post('/upload-file',
+    authMiddleWare.authUser,
+    projectController.uploadFile
+)
+
 router.put('/update-file-tree',
     authMiddleWare.authUser,
     body('projectId').isString().withMessage('Project ID is required'),

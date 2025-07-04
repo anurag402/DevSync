@@ -127,7 +127,20 @@ export const getMessages = async ({ projectId, before, limit }) => {
         .sort({ timestamp: -1 })
         .limit(parseInt(limit));
 
-    return messages.reverse(); 
+    return messages.reverse();
+};
+
+export const uploadFile = async ({ fileTree, projectId }) => {
+    const project = await projectModel.findById(projectId);
+    if (!project) {
+        throw new Error('Project not found');
+    }
+    project.fileTree = {
+        ...project.fileTree,
+        ...fileTree,
+    };
+    await project.save();
+    return;
 };
 
 

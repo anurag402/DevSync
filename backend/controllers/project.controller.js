@@ -102,6 +102,21 @@ export const getMessages = async (req, res) => {
     }
 };
 
+export const uploadFile = async (req, res) => {
+    const { projectId, fileTree } = req.body;
+
+    if (!projectId || !fileTree) {
+        return res.status(400).json({ error: 'Missing projectId or fileTree' });
+    }
+
+    try {
+        await projectService.uploadFile({ projectId, fileTree });
+        res.status(200).json({ success: true });
+    } catch (err) {
+        console.error(err);
+        res.status(500).json({ error: 'Internal Server Error' });
+    }
+};
 
 
 export const updateFileTree = async (req, res) => {

@@ -28,6 +28,8 @@ const Project = () => {
     const [isExplorerCollapsed, setIsExplorerCollapsed] = useState(false);
     const [hasMoreMessages, setHasMoreMessages] = useState(true);
     const [loadingMessages, setLoadingMessages] = useState(false);
+    const [file, setFile] = useState(null);
+    const [filename, setFilename] = useState('');
     const messagesRef = useRef([]);
     useEffect(() => {
         messagesRef.current = messages;
@@ -65,31 +67,72 @@ const Project = () => {
         }
     };
 
-    const send = () => {
-        if (!message.trim()) return;
-
+    const send = async () => {
         const aiFileQueryMatch = message.match(/^@ai about (.+?): (.+)$/);
         if (aiFileQueryMatch) {
             const fileName = aiFileQueryMatch[1].trim();
             const userQuery = aiFileQueryMatch[2].trim();
             const fileContents = fileTree[fileName]?.file?.contents;
-            // console.log(fileContents);
+
             if (!fileContents) {
                 alert("Could not find the selected file.");
                 return;
             }
+
             const newMessage = {
                 message,
                 sender: user,
                 timestamp: new Date().toISOString(),
-                fileContents
+                fileContents,
             };
+
             sendMessage("project-message", newMessage);
             setMessages((prev) => [...prev, newMessage]);
             setMessage("");
             setShouldScroll(true);
             return;
         }
+
+        if (file && filename) {
+            try {
+                const contents = await file.text();
+
+                const fileTreePayload = {
+                    [filename]: {
+                        file: { contents },
+                    },
+                };
+
+                await axios.post("/projects/upload-file", {
+                    projectId: location.state.project._id,
+                    fileTree: fileTreePayload,
+                });
+
+                setFileTree((prev) => ({
+                    ...prev,
+                    ...fileTreePayload,
+                }));
+
+                const fileUploadMessage = {
+                    message: `ⓘ Uploaded file: ${filename}`,
+                    sender: user,
+                    timestamp: new Date().toISOString(),
+                };
+
+                sendMessage("project-message", fileUploadMessage);
+                setMessages((prev) => [...prev, fileUploadMessage]);
+                setFile(null);
+                setFilename('');
+                setMessage('');
+                setShouldScroll(true);
+                return;
+            } catch (err) {
+                console.error("File upload failed", err);
+                alert("File upload failed");
+                return;
+            }
+        }
+        if (!message.trim()) return;
 
         const newMessage = {
             message,
@@ -99,7 +142,7 @@ const Project = () => {
 
         sendMessage("project-message", newMessage);
         setMessages((prev) => [...prev, newMessage]);
-        setMessage("");
+        setMessage('');
         setShouldScroll(true);
     };
 
@@ -192,13 +235,14 @@ const Project = () => {
         const el = messageBox.current;
         if (!el) return;
         let debounceTimer;
+        const threshold = Math.max(300, el.scrollHeight * 0.20);
         const handleScroll = () => {
             clearTimeout(debounceTimer);
             debounceTimer = setTimeout(() => {
-                if (el.scrollTop < 300 && hasMoreMessages && !loadingMessages) {
+                if (el.scrollTop < threshold && hasMoreMessages && !loadingMessages) {
                     fetchMoreMessages();
                 }
-            }, 200);
+            }, 150);
         };
 
         el.addEventListener("scroll", handleScroll);
@@ -336,6 +380,7 @@ const Project = () => {
 
 
     return (
+        
         <main className='h-screen w-screen flex bg-gradient-to-br from-indigo-50 via-white to-indigo-100'>
             <section className="left relative flex flex-col h-screen flex-shrink-0 w-[35vw] bg-white border-r border-gray-200 shadow-md">
                 <header className='flex justify-between items-center p-2 px-4 w-full bg-indigo-100 absolute z-10 top-0 border-b border-indigo-200'>
@@ -351,20 +396,21 @@ const Project = () => {
                     </div>
                 </header>
 
-                <div className="conversation-area pt-14 w-full pb-10 flex-grow flex flex-col h-full relative">
+                <div className="conversation-area pt-14 w-full pb-14 flex-grow flex flex-col h-full relative">
                     <div
                         ref={messageBox}
-                        className="message-box p-3 w-full flex-grow flex flex-col overflow-auto max-h-full"
-                        style={{ overflowAnchor: 'none' }}                    >
+                        className="message-box p-3 w-full flex-grow flex flex-col overflow-auto max-h-full">
                         {loadingMessages && (
                             <div className="text-sm text-gray-500 text-center py-2">Loading older messages...</div>
                         )}
 
                         {messages.map((msg, index) => {
+                            
                             const isAi = msg.sender.email === 'AI';
                             const isSelf = msg.sender._id === user._id.toString();
                             const timestamp = formatTimestamp(msg?.timestamp);
                             return (
+                                
                                 <div
                                     key={msg._id || index}
                                     className={`message flex flex-col w-fit max-w-[75%] px-4 py-2 rounded-xl shadow-sm my-1 ${isAi
@@ -401,38 +447,65 @@ const Project = () => {
 
 
                     <div className="inputField w-full flex flex-col absolute bottom-0 border-t border-indigo-200 bg-white">
-                        <div className="flex">
-                            <input
-                                value={message}
-                                onChange={(e) => setMessage(e.target.value)}
-                                onKeyDown={(e) => {
-                                    if (e.key === 'Enter' && !e.shiftKey) {
-                                        e.preventDefault();
-                                        send();
-                                    }
-                                }}
-                                className="p-3 px-4 flex-grow border-none outline-none text-gray-800"
-                                type="text"
-                                placeholder="Enter message"
-                            />
-                            <button onClick={send} className="px-5 bg-indigo-700 text-white">
-                                <i className="ri-send-plane-fill"></i>
-                            </button>
+                        <div className="inputField w-full flex flex-col absolute bottom-0 border-t border-indigo-200 bg-white p-2">
+                            <div className="flex items-center gap-2 flex-wrap">
+                                <input
+                                    value={message}
+                                    onChange={(e) => setMessage(e.target.value)}
+                                    onKeyDown={(e) => {
+                                        if (e.key === 'Enter' && !e.shiftKey) {
+                                            e.preventDefault();
+                                            send();
+                                        }
+                                    }}
+                                    className="flex-grow p-3 px-4 rounded-md border border-gray-300 outline-none text-gray-800 text-sm"
+                                    type="text"
+                                    placeholder="Enter message"
+                                />
+
+                                <button
+                                    onClick={send}
+                                    className="flex items-center justify-center px-4 py-3 bg-indigo-700 text-white rounded-md hover:bg-indigo-800 transition"
+                                >
+                                    <i className="ri-send-plane-fill text-lg" />
+                                </button>
+
+                                <input
+                                    type="file"
+                                    id="file-upload"
+                                    onChange={(e) => {
+                                        const selected = e.target.files[0];
+                                        if (selected) {
+                                            setFile(selected);
+                                            setFilename(selected.name);
+                                        }
+                                    }}
+                                    className="hidden"
+                                />
+
+                                {!file ? (
+                                    <label
+                                        htmlFor="file-upload"
+                                        className="flex items-center justify-center px-4 py-3 bg-gray-200 hover:bg-gray-300 text-gray-800 rounded-md cursor-pointer border border-gray-300 transition"
+                                    >
+                                        <i className="ri-attachment-2 text-lg" />
+                                    </label>
+                                ) : (
+                                    <button
+                                        onClick={() => {
+                                            setFile(null);
+                                            setFilename('');
+                                        }}
+                                        className="flex items-center justify-center px-4 py-3 bg-red-100 hover:bg-red-200 text-red-600 rounded-md border border-red-300 transition"
+                                        title="Remove selected file"
+                                    >
+                                        <i className="ri-close-fill text-lg" />
+                                    </button>
+                                )}
+                            </div>
+
                         </div>
 
-                        <div className="flex items-center gap-2 p-2">
-                            <input type="file" onChange={(e) => setFile(e.target.files[0])} />
-                            <input
-                                type="text"
-                                className="border px-2 py-1 text-sm"
-                                placeholder="Filename (e.g., app.js)"
-                                value={filename}
-                                onChange={(e) => setFilename(e.target.value)}
-                            />
-                            <button onClick={handleFileUpload} className="bg-green-600 text-white px-3 py-1 text-sm rounded">
-                                Upload File
-                            </button>
-                        </div>
                     </div>
                 </div>
 
@@ -472,7 +545,9 @@ const Project = () => {
                         {Object.keys(fileTree).map((file, index) => (
                             <button
                                 key={index}
-                                onClick={() => setCurrentFile(file)}
+                                onClick={() => {
+                                    setCurrentFile((prev) => prev === file ? null : file);
+                                }}
                                 className={`overflow-scroll scrollbar-hide tree-element cursor-pointer p-3 px-4 flex items-center gap-2 hover:bg-indigo-100 w-full text-indigo-800 font-medium ${currentFile === file ? 'bg-indigo-100' : ''}`}
                             >
                                 {file}
@@ -485,7 +560,7 @@ const Project = () => {
                 <div className="code-editor flex flex-col w-full h-full">
                     <div className={`top flex w-full bg-indigo-100 border-r shadow-md border-gray-200 ${currentFile && 'p-2'}`}>
                         <div className="files flex justify-between items-center w-full px-2 gap-2">
-                            {currentFile && (
+                            {currentFile ? (
                                 <>
                                     <div className="flex items-center">
                                         <span className="rounded-md px-2 p-2 text-ellipsis overflow-hidden bg-indigo-200 text-indigo-800 font-medium border border-indigo-300">
@@ -521,7 +596,16 @@ const Project = () => {
                                         </button>
                                     </div>
                                 </>
-                            )}
+                            ) :
+                                <header
+                                    className="cursor-pointer flex-shrink-0 flex items-center justify-center p-4 bg-indigo-100 border-b border-indigo-200"
+                                >
+                                    <div className="text-center text-indigo-700 font-medium w-full m-auto">
+                                        Select file to view it
+                                    </div>
+                                </header>
+
+                            }
                         </div>
                     </div>
 
@@ -545,7 +629,7 @@ const Project = () => {
                                                 },
                                             };
                                             setFileTree(ft);
-                                            saveFileTree(currentFile, updatedContent);
+                                            // saveFileTree(currentFile, updatedContent);
                                         }}
                                         dangerouslySetInnerHTML={{
                                             __html: hljs.highlight('javascript', fileTree[currentFile].file.contents).value,
