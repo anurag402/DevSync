@@ -58,13 +58,6 @@ export const loginController = async (req, res) => {
     }
 }
 
-export const profileController = async (req, res) => {
-
-    res.status(200).json({
-        user: req.user
-    });
-
-}
 
 export const logoutController = async (req, res) => {
     try {

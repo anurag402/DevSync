@@ -15,9 +15,6 @@ const Home = () => {
 
     const navigate = useNavigate()
 
-    useEffect(() => {
-
-    })
 
     async function createProject(e) {
         e.preventDefault();

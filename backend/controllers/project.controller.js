@@ -81,7 +81,7 @@ export const getMessages = async (req, res) => {
     const { projectId, before, limit = 20 } = req.query;
 
     if (!projectId) {
-        return res.status(400).json({ error: 'Missing projectId' });
+        return res.status(400).json({ errors: 'Missing projectId' });
     }
 
     try {
@@ -97,7 +97,7 @@ export const getMessages = async (req, res) => {
         });
     } catch (err) {
         console.error(err);
-        res.status(500).json({ error: 'Internal Server Error' });
+        res.status(500).json({ errors: 'Internal Server Error' });
     }
 };
 
@@ -131,7 +131,7 @@ export const uploadFile = async (req, res) => {
     const { projectId, fileTree } = req.body;
 
     if (!projectId || !fileTree) {
-        return res.status(400).json({ error: 'Missing projectId or fileTree' });
+        return res.status(400).json({ errors: 'Missing projectId or fileTree' });
     }
 
     try {
@@ -139,7 +139,7 @@ export const uploadFile = async (req, res) => {
         res.status(200).json({ success: true });
     } catch (err) {
         console.error(err);
-        res.status(500).json({ error: 'Internal Server Error' });
+        res.status(500).json({ errors: 'Internal Server Error' });
     }
 };
 

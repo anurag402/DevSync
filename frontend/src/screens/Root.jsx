@@ -5,7 +5,7 @@ const Root = () => {
   return (
     <div className="min-h-screen flex flex-col items-center justify-center bg-gradient-to-br from-indigo-100 via-white to-indigo-200 px-6 text-center">
 
-      <div className="p-[2px] rounded-full bg-gradient-to-tr from-indigo-600 via-purple-500 to-pink-500 shadow-xl hover:scale-105 hover:ring-4 transition-transform duration-200 mb-3">
+      <div className="p-[2px] rounded-full bg-gradient-to-tr from-indigo-600 via-purple-500 to-pink-500 shadow-xl hover:ring-4 transition-all duration-200 mb-3">
         <div className="rounded-full p-2">
           <img
             src="/logo.png"

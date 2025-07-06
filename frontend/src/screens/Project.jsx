@@ -64,6 +64,7 @@ const Project = () => {
             console.log(res.data);
             setIsModalOpen(false);
             setSelectedUserId(new Set());
+            toast.success("Users added successfully")
         } catch (err) {
             toast.error("Something went wrong");
         }
@@ -351,6 +352,7 @@ const Project = () => {
                     },
                 },
             });
+            toast.success("File saved")
         } catch (err) {
             // console.error("Failed to save file:", err);
             toast.error("Failed to save file")
@@ -388,15 +390,21 @@ const Project = () => {
     };
 
     const downloadFile = (filename, content) => {
-        const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
-        const url = URL.createObjectURL(blob);
-
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = filename;
-        a.click();
-
-        URL.revokeObjectURL(url);
+        try{
+            const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = filename;
+            a.click();
+            
+            URL.revokeObjectURL(url);
+            toast.success(`File ${filename} downloaded`)
+        }
+        catch(e){
+            toast.error("Some error occured")
+        }
     };
 
     const handleDeleteMessage = async (messageId) => {
@@ -658,7 +666,6 @@ const Project = () => {
                             </div>
                         ))}
                     </div>
-
                 </div>
 
 
@@ -677,7 +684,7 @@ const Project = () => {
                                         <button
                                             className="rounded-md px-2 p-2 bg-indigo-200 text-indigo-800 font-medium border hover:bg-indigo-300 border-indigo-300"
                                             onClick={() =>
-                                                saveFileTree(currentFile, fileTree[currentFile]?.file.contents)
+                                                saveFileTree(currentFile, fileTree[currentFile]?.file?.contents)
                                             }
                                         >
                                             Save

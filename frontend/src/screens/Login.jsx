@@ -5,21 +5,16 @@ import { UserContext } from '../context/user.context'
 import toast from 'react-hot-toast'
 
 const Login = () => {
-
-
     const [email, setEmail] = useState('')
     const [password, setPassword] = useState('')
-
     const { setUser } = useContext(UserContext)
 
     const navigate = useNavigate()
 
     async function submitHandler(e) {
         e.preventDefault();
-
         try {
             const res = await axios.post('/users/login', { email, password });
-
             console.log(res.data);
             localStorage.setItem('token', res.data.token);
             localStorage.setItem('user', JSON.stringify(res.data.user));
@@ -35,7 +30,7 @@ const Login = () => {
 
     return (
         <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-indigo-100 via-white to-indigo-200 px-4">
-            <div className="bg-white p-8 sm:p-10 rounded-2xl shadow-xl w-full max-w-md border border-gray-100">
+            <div className="bg-white p-8 sm:p-10 rounded-2xl shadow-2xl w-full max-w-md border border-gray-100">
                 <h2 className="text-3xl font-bold text-indigo-700 mb-6 text-center">Welcome back</h2>
                 <form onSubmit={submitHandler}>
                     <div className="mb-5">
@@ -45,7 +40,7 @@ const Login = () => {
                         <input
                             type="email"
                             id="email"
-                            placeholder="you@example.com"
+                            placeholder="email@example.com"
                             onChange={(e) => setEmail(e.target.value)}
                             className="w-full px-4 py-3 rounded-lg bg-gray-100 text-gray-800 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-indigo-400"
                             required
@@ -59,7 +54,7 @@ const Login = () => {
                         <input
                             type="password"
                             id="password"
-                            placeholder="••••••••"
+                            placeholder="******"
                             onChange={(e) => setPassword(e.target.value)}
                             className="w-full px-4 py-3 rounded-lg bg-gray-100 text-gray-800 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-indigo-400"
                             required
