@@ -100,6 +100,16 @@ io.on('connection', (socket) => {
         }
     });
 
+    socket.on('update-file', async ({ projectId, fileName, contents }) => {
+    if (!mongoose.Types.ObjectId.isValid(projectId)) return;
+
+    socket.to(projectId).emit('file-updated', {
+        fileName,
+        contents,
+    });
+});
+
+
     socket.on('disconnect', () => {
         if (onlineUsers.has(userId)) {
             onlineUsers.get(userId).delete(socket.id);

@@ -2,14 +2,19 @@ import React, { useState, useEffect, useContext, useRef, useLayoutEffect } from 
 import { UserContext } from '../context/user.context'
 import { useNavigate, useLocation } from 'react-router-dom'
 import axios from '../config/axios'
-import MDEditor from "@uiw/react-md-editor";
-import hljs from 'highlight.js';
+import CodeMirror from '@uiw/react-codemirror';
 import { useCallback } from 'react'
-import toast, { Toaster } from 'react-hot-toast'
+import toast from 'react-hot-toast'
 import { useSocket } from '../context/socket.context'
+import { javascript } from '@codemirror/lang-javascript';
+import { python } from '@codemirror/lang-python';
+import { html } from '@codemirror/lang-html';
+import { markdown } from '@codemirror/lang-markdown';
+import { css } from '@codemirror/lang-css';
+import { json } from '@codemirror/lang-json';
 
 const Project = () => {
-    const { sendMessage, receiveMessage, joinProjectRoom, leaveProjectRoom, onlineUsers } = useSocket();
+    const { sendMessage, receiveMessage, joinProjectRoom, leaveProjectRoom, onlineUsers, updateFile } = useSocket();
     const location = useLocation()
     const navigate = useNavigate();
     const [search, setSearch] = useState('');
@@ -19,7 +24,7 @@ const Project = () => {
     const [project, setProject] = useState(location?.state?.project)
     const [shouldScroll, setShouldScroll] = useState(false);
     // console.log("Project: ", project);
-    const {projectId} = useContext(UserContext);
+    const { projectId } = useContext(UserContext);
     // console.log(projectId);
     const [message, setMessage] = useState('')
     const { user } = useContext(UserContext)
@@ -292,7 +297,7 @@ const Project = () => {
         }
         // const { _id: projectId } = location?.state?.project;
         // initializeSocket(projectId);
-        
+
         joinProjectRoom(projectId);
 
         receiveMessage("project-message", (data) => {
@@ -317,6 +322,16 @@ const Project = () => {
                 }
             }
             setMessages((prevMessages) => [...prevMessages, data]);
+        });
+
+        receiveMessage("file-updated", ({ fileName, contents }) => {
+            setFileTree(prev => ({
+                ...prev,
+                [fileName]: {
+                    file: { contents }
+                }
+            }));
+            toast.success(`"${fileName}" updated by collaborator`);
         });
 
         const fetchInitialData = async () => {
@@ -357,6 +372,11 @@ const Project = () => {
                     },
                 },
             });
+            updateFile({
+                projectId,
+                fileName,
+                contents,
+            });
             toast.success("File saved")
         } catch (err) {
             // console.error("Failed to save file:", err);
@@ -395,19 +415,19 @@ const Project = () => {
     };
 
     const downloadFile = (filename, content) => {
-        try{
+        try {
             const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
             const url = URL.createObjectURL(blob);
-            
+
             const a = document.createElement('a');
             a.href = url;
             a.download = filename;
             a.click();
-            
+
             URL.revokeObjectURL(url);
             toast.success(`File ${filename} downloaded`)
         }
-        catch(e){
+        catch (e) {
             toast.error("Some error occured")
         }
     };
@@ -443,6 +463,31 @@ const Project = () => {
         }
     };
 
+    const getLanguageExtension = (filename) => {
+        if (!filename) return [];
+
+        const ext = filename.split('.').pop().toLowerCase();
+
+        switch (ext) {
+            case 'js':
+            case 'jsx':
+            case 'ts':
+            case 'tsx':
+                return [javascript()];
+            case 'py':
+                return [python()];
+            case 'html':
+                return [html()];
+            case 'md':
+                return [markdown()];
+            case 'css':
+                return [css()];
+            case 'json':
+                return [json()];
+            default:
+                return [];
+        }
+    };
 
 
 
@@ -731,29 +776,19 @@ const Project = () => {
                         {fileTree[currentFile] && (
                             <div className="code-editor-area h-full overflow-auto flex-grow p-4 scrollbar-hide">
                                 <pre className="hljs h-full rounded-lg border border-gray-200 shadow-inner overflow-auto">
-                                    <code
-                                        className="hljs h-full outline-none text-sm leading-relaxed font-mono overflow-auto scrollbar-hide"
-                                        contentEditable
-                                        suppressContentEditableWarning
-                                        onBlur={(e) => {
-                                            const updatedContent = e.target.innerText;
-                                            const ft = {
+                                    <CodeMirror
+                                        value={fileTree[currentFile]?.file?.contents || ""}
+                                        height="100%"
+                                        extensions={getLanguageExtension(currentFile)}
+                                        theme="dark"
+                                        onChange={(value) => {
+                                            const updatedTree = {
                                                 ...fileTree,
                                                 [currentFile]: {
-                                                    file: {
-                                                        contents: updatedContent,
-                                                    },
+                                                    file: { contents: value },
                                                 },
                                             };
-                                            setFileTree(ft);
-                                        }}
-                                        dangerouslySetInnerHTML={{
-                                            __html: hljs.highlight('javascript', fileTree[currentFile].file.contents).value,
-                                        }}
-                                        style={{
-                                            whiteSpace: 'pre-wrap',
-                                            paddingBottom: '20rem',
-                                            counterSet: 'line-numbering',
+                                            setFileTree(updatedTree);
                                         }}
                                     />
                                 </pre>

@@ -56,6 +56,17 @@ const SocketProvider = ({ children }) => {
         }
     };
 
+    const updateFile = ({ projectId, fileName, contents }) => {
+        if (socketRef.current && projectId && fileName) {
+            socketRef.current.emit('update-file', {
+                projectId,
+                fileName,
+                contents,
+            });
+        }
+    };
+
+
     return (
         <SocketContext.Provider
             value={{
@@ -65,6 +76,7 @@ const SocketProvider = ({ children }) => {
                 joinProjectRoom,
                 leaveProjectRoom,
                 onlineUsers,
+                updateFile
             }}
         >
             {children}
