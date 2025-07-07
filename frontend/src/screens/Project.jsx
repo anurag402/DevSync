@@ -5,7 +5,7 @@ import axios from '../config/axios'
 import MDEditor from "@uiw/react-md-editor";
 import hljs from 'highlight.js';
 import { useCallback } from 'react'
-import toast from 'react-hot-toast'
+import toast, { Toaster } from 'react-hot-toast'
 import { useSocket } from '../context/socket.context'
 
 const Project = () => {
@@ -19,6 +19,8 @@ const Project = () => {
     const [project, setProject] = useState(location?.state?.project)
     const [shouldScroll, setShouldScroll] = useState(false);
     // console.log("Project: ", project);
+    const {projectId} = useContext(UserContext);
+    // console.log(projectId);
     const [message, setMessage] = useState('')
     const { user } = useContext(UserContext)
     const messageBox = useRef(null);
@@ -58,7 +60,7 @@ const Project = () => {
     const addCollaborators = async () => {
         try {
             const res = await axios.put("/projects/add-user", {
-                projectId: location.state.project._id,
+                projectId: projectId,
                 users: Array.from(selectedUserId),
             });
             console.log(res.data);
@@ -87,7 +89,7 @@ const Project = () => {
                 sender: user,
                 timestamp: new Date().toISOString(),
                 fileContents,
-                projectId: project._id
+                projectId: projectId
             };
 
             sendMessage("project-message", newMessage);
@@ -108,7 +110,7 @@ const Project = () => {
                 };
 
                 await axios.post("/projects/upload-file", {
-                    projectId: location.state.project._id,
+                    projectId: projectId,
                     fileTree: fileTreePayload,
                 });
 
@@ -121,7 +123,7 @@ const Project = () => {
                     message: `ⓘ Uploaded file: ${filename}`,
                     sender: user,
                     timestamp: new Date().toISOString(),
-                    projectId: project._id
+                    projectId: projectId
                 };
 
                 sendMessage("project-message", fileUploadMessage);
@@ -142,7 +144,7 @@ const Project = () => {
             message,
             sender: user,
             timestamp: new Date().toISOString(),
-            projectId: project._id
+            projectId: projectId
         };
 
         sendMessage("project-message", newMessage);
@@ -172,7 +174,7 @@ const Project = () => {
     const autoSaveFilesToBackend = async (newFiles) => {
         try {
             await axios.put("/projects/update-file-tree", {
-                projectId: project._id,
+                projectId: projectId,
                 fileTree: newFiles,
             });
             // console.log("AI files auto-saved to backend.");
@@ -196,7 +198,7 @@ const Project = () => {
             const oldestMessage = messages[0];
             const res = await axios.get("/projects/get-messages", {
                 params: {
-                    projectId: location.state.project._id,
+                    projectId: projectId,
                     before: oldestMessage?.timestamp,
                     limit: 30,
                 },
@@ -284,8 +286,11 @@ const Project = () => {
 
 
     useEffect(() => {
-        if (!location.state?.project?._id) return;
-        const { _id: projectId } = location?.state?.project;
+        if (!projectId) {
+            toast.error("Project not found")
+            return;
+        }
+        // const { _id: projectId } = location?.state?.project;
         // initializeSocket(projectId);
         
         joinProjectRoom(projectId);
@@ -343,7 +348,7 @@ const Project = () => {
     const saveFileTree = async (fileName, contents) => {
         try {
             await axios.put("/projects/update-file-tree", {
-                projectId: project._id,
+                projectId: projectId,
                 fileTree: {
                     [fileName]: {
                         file: {
@@ -422,7 +427,7 @@ const Project = () => {
 
     const handleDeleteFile = async (fileName) => {
         try {
-            await axios.delete(`/projects/delete-file/${project._id}`, {
+            await axios.delete(`/projects/delete-file/${projectId}`, {
                 data: { fileName }
             });
             const updated = { ...fileTree };

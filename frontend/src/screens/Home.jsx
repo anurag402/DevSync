@@ -12,6 +12,7 @@ const Home = () => {
     const [projectName, setProjectName] = useState('')
     const [project, setProject] = useState([])
     const { setUser } = useContext(UserContext)
+    const { setProjectId } = useContext(UserContext)
 
     const navigate = useNavigate()
 
@@ -45,12 +46,14 @@ const Home = () => {
             localStorage.removeItem('token');
             localStorage.removeItem('user');
             setUser(null);
+            setProjectId(null);
             navigate('/');
         } catch (error) {
             toast.error('Some error occured');
             localStorage.removeItem('token');
             localStorage.removeItem('user');
             setUser(null);
+            setProjectId(null);
             navigate('/');
         }
     };
@@ -90,7 +93,10 @@ const Home = () => {
                 {project.map((project) => (
                     <div
                         key={project._id}
-                        onClick={() => navigate(`/project`, { state: { project } })}
+                        onClick={() => {
+                            setProjectId(project._id);          
+                            navigate("/project", {state: {project}});
+                        }}
                         className="cursor-pointer p-4 bg-white border border-gray-200 rounded-xl shadow hover:shadow-md hover:bg-indigo-50 transition flex flex-col gap-2 min-w-52"
                     >
                         <h2 className="font-semibold text-indigo-700 truncate">{project.name}</h2>

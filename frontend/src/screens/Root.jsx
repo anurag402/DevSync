@@ -1,7 +1,15 @@
 import { useNavigate } from "react-router-dom";
+import axios from '../config/axios'
+import { useEffect } from "react";
 
 const Root = () => {
   const navigate = useNavigate();
+  useEffect(() => {
+    axios
+      .get('/wake')
+      .then(() => console.log('Warming backend'))
+      .catch((err) => console.warn('Wake-up failed', err));
+  }, []);
   return (
     <div className="min-h-screen flex flex-col items-center justify-center bg-gradient-to-br from-indigo-100 via-white to-indigo-200 px-6 text-center">
 

@@ -27,4 +27,8 @@ app.get('/', (req, res) => {
     res.send('Hello World!');
 });
 
+app.get('/wake', (req, res) => {
+  res.status(200).send('awake');
+});
+
 export default app; 
