@@ -123,7 +123,7 @@ io.on('connection', (socket) => {
 
     socket.on('signal', ({ projectId, to, data }) => {
         io.to(to).emit('signal', {
-            from: socket.user.email,
+            from: socket.id,
             projectId,
             data
         });
@@ -135,9 +135,9 @@ io.on('connection', (socket) => {
         socket.join(callRoomId);
 
         console.log(`${socket.user.email} joined call in ${callRoomId}`);
-        socket.to(callRoomId).emit('user-joined', { callRoomId, peerId: socket.user.email });
+        socket.to(callRoomId).emit('user-joined', { callRoomId, peerId: socket.id });
         const otherPeers = Array.from(io.sockets.adapter.rooms.get(callRoomId) || []).filter(id => id !== socket.id);
-        callUsers.add(socket.user._id); // assuming user._id exists
+        callUsers.add(userId); // assuming user._id exists
         io.emit('call-users-updated', Array.from(callUsers));
         socket.emit('existing-peers', { callRoomId, peers: otherPeers });
     });
@@ -147,13 +147,13 @@ io.on('connection', (socket) => {
         const callRoomId = `call-${projectId}`;
         for (const room of socket.rooms) {
             if (room.startsWith('call-') && room !== socket.id) {
-                socket.to(room).emit('user-left', { peerId: socket.user.email });
+                socket.to(room).emit('user-left', { peerId: socket.id });
             }
         }
 
         console.log(`${socket.user.email} left call in ${callRoomId}`);
-        socket.to(callRoomId).emit('user-left', { callRoomId, peerId: socket.user.email });
-        callUsers.delete(socket.user._id);
+        socket.to(callRoomId).emit('user-left', { callRoomId, peerId: socket.id });
+        callUsers.delete(userId);
         io.emit('call-users-updated', Array.from(callUsers));
         socket.leave(callRoomId);
     });
