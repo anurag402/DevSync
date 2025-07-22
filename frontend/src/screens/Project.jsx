@@ -12,22 +12,34 @@ import { html } from '@codemirror/lang-html';
 import { markdown } from '@codemirror/lang-markdown';
 import { css } from '@codemirror/lang-css';
 import { json } from '@codemirror/lang-json';
+import { EditorView } from '@codemirror/view';
+import GroupCallButton from './GroupCall';
 
 const Project = () => {
-    const { sendMessage, receiveMessage, joinProjectRoom, leaveProjectRoom, onlineUsers, updateFile } = useSocket();
-    const location = useLocation()
+    const { user } = useContext(UserContext)
     const navigate = useNavigate();
+    const { projectId } = useContext(UserContext);
+    useEffect(() => {
+        if (!user) {
+            navigate("/login");
+        } else if (!projectId) {
+            navigate("/home");
+        }
+    }, [user, projectId, navigate]);
+
+    if (!user || !projectId) {
+        return null;
+    }
+    const { sendMessage, receiveMessage, joinProjectRoom, leaveProjectRoom, onlineUsers, updateFile, leaveCall, callUsers } = useSocket();
+    const location = useLocation()
     const [search, setSearch] = useState('');
     const [isSidePanelOpen, setIsSidePanelOpen] = useState(false)
     const [isModalOpen, setIsModalOpen] = useState(false)
     const [selectedUserId, setSelectedUserId] = useState(new Set())
     const [project, setProject] = useState(location?.state?.project)
     const [shouldScroll, setShouldScroll] = useState(false);
-    // console.log("Project: ", project);
-    const { projectId } = useContext(UserContext);
-    // console.log(projectId);
     const [message, setMessage] = useState('')
-    const { user } = useContext(UserContext)
+    // console.log(user);
     const messageBox = useRef(null);
     const [users, setUsers] = useState([])
     const [messages, setMessages] = useState([])
@@ -39,6 +51,7 @@ const Project = () => {
     const [file, setFile] = useState(null);
     const [filename, setFilename] = useState('');
     const [showScrollButton, setShowScrollButton] = useState(false);
+
     const messagesRef = useRef([]);
     useEffect(() => {
         messagesRef.current = messages;
@@ -64,11 +77,15 @@ const Project = () => {
 
     const addCollaborators = async () => {
         try {
+            if (selectedUserId.size === 0) {
+                setIsModalOpen(false);
+                return;
+            }
             const res = await axios.put("/projects/add-user", {
                 projectId: projectId,
                 users: Array.from(selectedUserId),
             });
-            console.log(res.data);
+            // console.log(res.data);
             setIsModalOpen(false);
             setSelectedUserId(new Set());
             toast.success("Users added successfully")
@@ -295,17 +312,16 @@ const Project = () => {
             toast.error("Project not found")
             return;
         }
-        // const { _id: projectId } = location?.state?.project;
-        // initializeSocket(projectId);
 
         joinProjectRoom(projectId);
 
+
         receiveMessage("project-message", (data) => {
-            console.log(data);
+            // console.log(data);
             if (data.sender.email === "AI") {
                 try {
                     const message = JSON.parse(data?.message);
-                    console.log(message);
+                    // console.log(message);
                     if (message.fileTree) {
                         setFileTree((prev) => {
                             const merged = {
@@ -340,22 +356,21 @@ const Project = () => {
                 setProject(projectRes.data?.project);
                 setFileTree(projectRes.data?.project.fileTree || {});
                 const usersRes = await axios.get("/users/all");
-                setUsers(usersRes.data.users);
+                setUsers(usersRes?.data?.users);
                 const messagesRes = await axios.get("/projects/get-messages", {
                     params: { projectId, limit: 20 },
                 });
-                setMessages(messagesRes.data?.messages);
-                setHasMoreMessages(messagesRes.data?.hasMore);
+                setMessages(messagesRes?.data?.messages);
+                setHasMoreMessages(messagesRes?.data?.hasMore);
                 setShouldScroll(true);
             } catch (err) {
-                // console.error("Error loading data", err);
                 toast.error("Error loading data")
             }
         };
-
         fetchInitialData();
 
         return () => {
+            leaveCall(projectId);
             leaveProjectRoom(projectId);
         };
     }, []);
@@ -493,8 +508,9 @@ const Project = () => {
 
     return (
 
-        <main className='h-screen w-screen flex bg-gradient-to-br from-indigo-50 via-white to-indigo-100'>
-            <section className="left relative flex flex-col h-screen flex-shrink-0 w-[35vw] bg-white border-r border-gray-200 shadow-md">
+        <main className='h-screen w-screen flex'>
+
+            <section className="left relative flex flex-col h-screen flex-shrink-0 w-[40vw] bg-white border-r border-gray-200 shadow-md">
                 <header className='flex justify-between items-center p-2 px-4 w-full bg-indigo-100 absolute z-10 top-0 border-b border-indigo-200'>
                     <i className="p-2 font-medium ri-arrow-left-line text-indigo-700 scale-110 hover:scale-[125%] transition" onClick={() => navigate("/home")}></i>
                     <div className='p-2 font-medium text-indigo-700'>{project?.name}</div>
@@ -509,7 +525,7 @@ const Project = () => {
                 </header>
 
 
-                <div className="conversation-area pt-14 w-full flex-grow flex flex-col h-full relative">
+                <div className="conversation-area pt-14 w-full flex-grow flex flex-col h-full relative bg-slate-100">
                     <div
                         ref={messageBox}
                         className="relative message-box p-3 w-full flex-grow flex flex-col overflow-auto max-h-full"
@@ -519,8 +535,8 @@ const Project = () => {
                         )}
 
                         {messages.map((msg, index) => {
-                            const isAi = msg.sender.email === 'AI';
-                            const isSelf = msg.sender._id === user._id.toString();
+                            const isAi = msg?.sender.email === 'AI';
+                            const isSelf = msg?.sender._id === user._id.toString();
                             const timestamp = formatTimestamp(msg?.timestamp);
                             return (
                                 <div
@@ -580,8 +596,8 @@ const Project = () => {
 
                     </div>
 
-                    <div className="inputField w-full flex flex-col border-t border-gray-200 bg-white">
-                        <div className="inputField w-full border-t border-gray-200 bg-white p-3">
+                    <div className="inputField w-full flex flex-col border border-gray-300 bg-white">
+                        <div className="inputField w-full border-t border-gray-200 bg-blue-100 p-3">
                             <div className="flex items-center gap-2">
                                 <input
                                     value={message}
@@ -592,10 +608,13 @@ const Project = () => {
                                             send();
                                         }
                                     }}
-                                    className="flex-grow p-3 px-4 rounded-xl border border-gray-300 focus:ring-2 focus:ring-indigo-400 outline-none text-sm text-gray-900 shadow-sm"
+                                    className="flex-grow p-3 px-4 bg-gray-100 rounded-xl border border-gray-300 focus:ring-2 focus:ring-indigo-300 outline-none text-sm text-gray-900 shadow-sm placeholder:text-gray-500"
                                     type="text"
-                                    placeholder="Type your message..."
+                                    placeholder="Message"
                                 />
+
+                                <GroupCallButton projectId={projectId} />
+
                                 <input
                                     type="file"
                                     id="file-upload"
@@ -604,7 +623,7 @@ const Project = () => {
                                         const selected = e.target.files[0];
                                         if (selected) {
                                             if (selected.size > 500 * 1024) {
-                                                toast.error("Invalid file type or size. Please select a supported file under 500 KB.")
+                                                toast.error("Invalid file type or size. Please select a supported file under 500 KB.");
                                                 e.target.value = '';
                                                 return;
                                             }
@@ -614,12 +633,14 @@ const Project = () => {
                                     }}
                                     className="hidden"
                                 />
+
                                 {!file ? (
                                     <label
                                         htmlFor="file-upload"
-                                        className="flex items-center justify-center px-4 py-3 bg-gray-100 hover:bg-gray-200 text-gray-800 rounded-xl cursor-pointer border border-gray-300 transition shadow"
+                                        className="flex items-center justify-center px-4 py-3 bg-gray-500 hover:bg-gray-600 text-gray-700 rounded-xl cursor-pointer border border-gray-300 transition shadow-sm"
+                                        title="Attach file"
                                     >
-                                        <i className="ri-attachment-2 text-lg" />
+                                        <i className="ri-attachment-2 text-lg text-white" />
                                     </label>
                                 ) : (
                                     <button
@@ -627,20 +648,24 @@ const Project = () => {
                                             setFile(null);
                                             setFilename('');
                                         }}
-                                        className="flex items-center justify-center px-4 py-3 bg-red-100 hover:bg-red-200 text-red-600 rounded-xl border border-red-300 shadow transition"
+                                        className="flex items-center justify-center px-4 py-3 bg-red-50 hover:bg-red-100 text-red-600 rounded-xl border border-red-300 shadow-sm transition"
                                         title="Remove selected file"
                                     >
                                         <i className="ri-close-fill text-lg" />
                                     </button>
                                 )}
+
                                 <button
                                     onClick={send}
-                                    className="flex items-center justify-center px-4 py-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl shadow transition"
+                                    className="flex items-center justify-center px-4 py-3 bg-amber-500 hover:bg-amber-600 text-white rounded-xl shadow-md transition"
+                                    title="Send"
                                 >
                                     <i className="ri-send-plane-fill text-lg" />
                                 </button>
+
                             </div>
                         </div>
+
                     </div>
                 </div>
                 <div className={`sidePanel w-full h-full flex flex-col gap-2 bg-indigo-50 absolute transition-all ${isSidePanelOpen ? 'translate-x-0' : '-translate-x-full'} top-0 z-20`}>
@@ -651,22 +676,33 @@ const Project = () => {
                         </button>
                     </header>
                     <div className="users flex flex-col gap-2 p-2 overflow-auto">
-                        {project.users && project.users.map(user => {
-                            const isOnline = onlineUsers.includes(user._id);
-
+                        {project?.users && project?.users.map(user => {
+                            const isOnline = onlineUsers?.includes(user._id);
+                            const inCall = callUsers?.includes(user._id);
                             return (
                                 <div
                                     key={user._id}
-                                    className="user cursor-pointer hover:bg-indigo-100 p-2 flex gap-2 items-center rounded-md"
+                                    className="user cursor-pointer hover:bg-indigo-100 p-2 flex gap-2 items-center rounded-md justify-between"
                                 >
-                                    <div className="relative aspect-square rounded-full w-fit h-fit flex items-center justify-center p-5 text-white bg-indigo-400">
-                                        <i className="ri-user-fill absolute"></i>
-                                        {isOnline && (
-                                            <div className="absolute bottom-0 right-0 w-3 h-3 rounded-full bg-green-500 border-2 border-white" />
-                                        )}
+                                    <div className="flex gap-2 items-center">
+                                        <div className="relative aspect-square rounded-full w-fit h-fit flex items-center justify-center p-5 text-white bg-indigo-400">
+                                            <i className="ri-user-fill absolute"></i>
+                                            {isOnline && (
+                                                <div className="absolute bottom-0 right-0 w-3 h-3 rounded-full bg-green-500 border-2 border-white" />
+                                            )}
+                                        </div>
+                                        <div>
+                                            <h1 className="font-medium text-indigo-800">{user.email}</h1>
+                                            {inCall && (
+                                                <>
+                                                    <i className="ri-phone-fill text-md text-red-600 mr-1" />
+                                                    <span className="text-xs text-red-500 font-medium">In a Call</span>
+                                                </>
+                                            )}
+                                        </div>
                                     </div>
-                                    <h1 className="font-medium text-indigo-800">{user.email}</h1>
                                 </div>
+
                             );
                         })}
                     </div>
@@ -674,10 +710,10 @@ const Project = () => {
                 </div>
             </section>
 
-            <section className="right flex-grow h-full flex shadow-md border-r border-gray-200">
+            <section className="right flex-grow h-full flex shadow-md border-r border-gray-200 ">
                 <div
                     className={`explorer h-full transition-all flex flex-col ${isExplorerCollapsed ? 'w-16' : 'max-w-64 min-w-52 w-64'
-                        } bg-white border-r border-gray-200 shadow-sm overflow-scroll scrollbar-hide`}
+                        } bg-slate-100 border border-gray-200 shadow-sm overflow-scroll scrollbar-hide`}
                 >
                     <header
                         onClick={() => setIsExplorerCollapsed(prev => !prev)}
@@ -717,9 +753,7 @@ const Project = () => {
                         ))}
                     </div>
                 </div>
-
-
-                <div className="code-editor flex flex-col w-full h-full">
+                <div className="code-editor flex flex-col w-full h-full bg-slate-100">
                     <div className={`top flex w-full bg-indigo-100 border-r shadow-md border-gray-200 ${currentFile && 'p-2'}`}>
                         <div className="files flex justify-between items-center w-full px-2 gap-2">
                             {currentFile ? (
@@ -729,7 +763,6 @@ const Project = () => {
                                             {currentFile}
                                         </span>
                                     </div>
-
                                     <div className="flex gap-2">
                                         <button
                                             className="rounded-md px-2 p-2 bg-indigo-200 text-indigo-800 font-medium border hover:bg-indigo-300 border-indigo-300"
@@ -766,20 +799,20 @@ const Project = () => {
                                         Select a file to view it
                                     </div>
                                 </header>
-
                             }
                         </div>
                     </div>
-
-
-                    <div className="bottom flex-grow overflow-auto bg-white scrollbar-hide">
+                    <div className="bottom flex-grow overflow-auto bg-slate-100 scrollbar-hide">
                         {fileTree[currentFile] && (
-                            <div className="code-editor-area h-full overflow-auto flex-grow p-4 scrollbar-hide">
-                                <pre className="hljs h-full rounded-lg border border-gray-200 shadow-inner overflow-auto">
+                            <div className="code-editor-area h-full overflow-auto flex-grow p-1 scrollbar-hide">
+                                <pre className="hljs h-full rounded-lg border bg-slate-800 border-gray-200 shadow-inner overflow-auto">
                                     <CodeMirror
                                         value={fileTree[currentFile]?.file?.contents || ""}
                                         height="100%"
-                                        extensions={getLanguageExtension(currentFile)}
+                                        extensions={[
+                                            getLanguageExtension(currentFile),
+                                            EditorView.lineWrapping,
+                                        ]}
                                         theme="dark"
                                         onChange={(value) => {
                                             const updatedTree = {
@@ -795,10 +828,8 @@ const Project = () => {
                             </div>
                         )}
                     </div>
-
                 </div>
             </section>
-
             {isModalOpen && (
                 <div className="fixed inset-0 bg-black bg-opacity-40 flex items-center justify-center z-50">
                     <div className="bg-white p-6 rounded-2xl shadow-2xl w-96 max-w-full relative">
@@ -821,7 +852,6 @@ const Project = () => {
                             placeholder="Search by email"
                             className="w-full mb-4 px-4 py-2 text-sm border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-400"
                         />
-
                         <div className="users-list flex flex-col max-h-80 overflow-auto scrollbar-hide mb-20">
                             {users
                                 .filter(user =>
@@ -830,7 +860,7 @@ const Project = () => {
                                 .map(user => {
                                     const isSelected = selectedUserId.has(user._id);
                                     const isOnline = onlineUsers.includes(user._id);
-
+                                    const inCall = callUsers?.includes(user._id);
                                     return (
                                         <div
                                             key={user._id}
@@ -845,14 +875,11 @@ const Project = () => {
                                                     <div className="absolute bottom-0 right-0 w-3 h-3 rounded-full bg-green-500 border-2 border-white" />
                                                 )}
                                             </div>
-
                                             <span className="font-medium text-indigo-800 text-sm truncate">{user.email}</span>
                                         </div>
                                     );
                                 })}
-
                         </div>
-
                         <button
                             onClick={addCollaborators}
                             className="absolute bottom-5 left-1/2 -translate-x-1/2 px-5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium rounded-md shadow-md transition"
@@ -861,10 +888,8 @@ const Project = () => {
                         </button>
                     </div>
                 </div>
-
             )}
         </main>
-
     )
 }
 

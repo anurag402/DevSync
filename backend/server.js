@@ -10,6 +10,8 @@ import Message from './models/message.model.js';
 const AI_ID = new mongoose.Types.ObjectId('00000000000000000000a111');
 
 const onlineUsers = new Map();
+const callUsers = new Set();
+
 
 const port = process.env.PORT || 3000;
 
@@ -52,7 +54,7 @@ io.on('connection', (socket) => {
     if (!onlineUsers.has(userId)) {
         onlineUsers.set(userId, new Set());
     }
-    onlineUsers.get(userId).add(socket.id);
+    onlineUsers.get(userId).add(socket.user.email);
 
     emitOnlineUsers();
 
@@ -101,18 +103,16 @@ io.on('connection', (socket) => {
     });
 
     socket.on('update-file', async ({ projectId, fileName, contents }) => {
-    if (!mongoose.Types.ObjectId.isValid(projectId)) return;
+        if (!mongoose.Types.ObjectId.isValid(projectId)) return;
 
-    socket.to(projectId).emit('file-updated', {
-        fileName,
-        contents,
+        socket.to(projectId).emit('file-updated', {
+            fileName,
+            contents,
+        });
     });
-});
-
-
     socket.on('disconnect', () => {
         if (onlineUsers.has(userId)) {
-            onlineUsers.get(userId).delete(socket.id);
+            onlineUsers.get(userId).delete(socket.user.email);
             if (onlineUsers.get(userId).size === 0) {
                 onlineUsers.delete(userId);
             }
@@ -120,6 +120,45 @@ io.on('connection', (socket) => {
         emitOnlineUsers();
         console.log(`User ${socket.user.email} disconnected`);
     });
+
+    socket.on('signal', ({ projectId, to, data }) => {
+        io.to(to).emit('signal', {
+            from: socket.user.email,
+            projectId,
+            data
+        });
+    });
+    socket.on('join-call', (projectId) => {
+        if (!mongoose.Types.ObjectId.isValid(projectId)) return;
+
+        const callRoomId = `call-${projectId}`;
+        socket.join(callRoomId);
+
+        console.log(`${socket.user.email} joined call in ${callRoomId}`);
+        socket.to(callRoomId).emit('user-joined', { callRoomId, peerId: socket.user.email });
+        const otherPeers = Array.from(io.sockets.adapter.rooms.get(callRoomId) || []).filter(id => id !== socket.id);
+        callUsers.add(socket.user._id); // assuming user._id exists
+        io.emit('call-users-updated', Array.from(callUsers));
+        socket.emit('existing-peers', { callRoomId, peers: otherPeers });
+    });
+
+
+    socket.on('leave-call', (projectId) => {
+        const callRoomId = `call-${projectId}`;
+        for (const room of socket.rooms) {
+            if (room.startsWith('call-') && room !== socket.id) {
+                socket.to(room).emit('user-left', { peerId: socket.user.email });
+            }
+        }
+
+        console.log(`${socket.user.email} left call in ${callRoomId}`);
+        socket.to(callRoomId).emit('user-left', { callRoomId, peerId: socket.user.email });
+        callUsers.delete(socket.user._id);
+        io.emit('call-users-updated', Array.from(callUsers));
+        socket.leave(callRoomId);
+    });
+
+
 });
 
 

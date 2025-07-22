@@ -29,7 +29,7 @@ const Login = () => {
 
 
     return (
-        <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-indigo-100 via-white to-indigo-200 px-4">
+        <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-indigo-50 via-slate-100 to-indigo-200 px-4">
             <div className="bg-white p-8 sm:p-10 rounded-2xl shadow-2xl w-full max-w-md border border-gray-100">
                 <h2 className="text-3xl font-bold text-indigo-700 mb-6 text-center">Welcome back</h2>
                 <form onSubmit={submitHandler}>

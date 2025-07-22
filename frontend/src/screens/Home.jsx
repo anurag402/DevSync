@@ -45,6 +45,7 @@ const Home = () => {
             await axios.get('/users/logout');
             localStorage.removeItem('token');
             localStorage.removeItem('user');
+            localStorage.removeItem('projectId');
             setUser(null);
             setProjectId(null);
             navigate('/');
@@ -52,6 +53,7 @@ const Home = () => {
             toast.error('Some error occured');
             localStorage.removeItem('token');
             localStorage.removeItem('user');
+            localStorage.removeItem('projectId');
             setUser(null);
             setProjectId(null);
             navigate('/');
@@ -71,7 +73,7 @@ const Home = () => {
 
 
     return (
-        <main className="p-6 bg-gradient-to-br from-indigo-50 via-white to-indigo-100 min-h-screen">
+        <main className="p-6 bg-gradient-to-br from-indigo-50 via-slate-100 to-indigo-200 min-h-screen">
             <div className="flex flex-wrap justify-between items-center gap-4 mb-6">
                 <button
                     onClick={() => setIsModalOpen(true)}

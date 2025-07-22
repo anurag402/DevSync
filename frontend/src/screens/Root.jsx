@@ -11,7 +11,7 @@ const Root = () => {
       .catch((err) => console.warn('Wake-up failed', err));
   }, []);
   return (
-    <div className="min-h-screen flex flex-col items-center justify-center bg-gradient-to-br from-indigo-100 via-white to-indigo-200 px-6 text-center">
+    <div className="min-h-screen flex flex-col items-center justify-center bg-gradient-to-br from-indigo-50 via-slate-100 to-indigo-200 px-6 text-center">
 
       <div className="p-[2px] rounded-full bg-gradient-to-tr from-indigo-600 via-purple-500 to-pink-500 shadow-xl hover:ring-4 transition-all duration-200 mb-3">
         <div className="rounded-full p-2">
