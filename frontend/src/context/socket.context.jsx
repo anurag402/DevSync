@@ -117,7 +117,7 @@ const SocketProvider = ({ children }) => {
 
     function createPeerConnection(projectId, peerId, stream) {
         const pc = new RTCPeerConnection(STUN_SERVERS);
-
+        pc.pendingCandidates = [];
         if (stream) {
             stream.getTracks().forEach(t => pc.addTrack(t, stream));
         } else {
@@ -154,12 +154,14 @@ const SocketProvider = ({ children }) => {
     }
 
     async function handleSignal(peerId, data, projectId, stream) {
-        let pc = peerConnections.current[peerId]
-            || createPeerConnection(projectId, peerId, stream);
-
+        let pc = peerConnections.current[peerId] || createPeerConnection(projectId, peerId, stream);
 
         if (data.type === 'offer') {
             await pc.setRemoteDescription(new RTCSessionDescription(data.sdp));
+
+            pc.pendingCandidates.forEach(c => pc.addIceCandidate(c));
+            pc.pendingCandidates.length = 0;
+
             const answer = await pc.createAnswer();
             await pc.setLocalDescription(answer);
             socketRef.current.emit('signal', {
@@ -171,18 +173,28 @@ const SocketProvider = ({ children }) => {
         } else if (data.type === 'answer') {
             if (pc.signalingState === 'have-local-offer') {
                 await pc.setRemoteDescription(new RTCSessionDescription(data.sdp));
+
+                pc.pendingCandidates.forEach(c => pc.addIceCandidate(c));
+                pc.pendingCandidates.length = 0;
             } else {
                 console.warn("Unexpected state for answer:", pc.signalingState);
             }
 
         } else if (data.type === 'candidate') {
-            try {
-                await pc.addIceCandidate(new RTCIceCandidate(data.candidate));
-            } catch (e) {
-                console.error('ICE candidate error', e);
+            const cand = new RTCIceCandidate(data.candidate);
+
+            if (!pc.remoteDescription || !pc.remoteDescription.type) {
+                pc.pendingCandidates.push(cand);
+            } else {
+                try {
+                    await pc.addIceCandidate(cand);
+                } catch (e) {
+                    console.error('ICE candidate error', e);
+                }
             }
         }
     }
+
 
     const sendMessage = (event, data) => {
         socketRef.current?.emit(event, data);
